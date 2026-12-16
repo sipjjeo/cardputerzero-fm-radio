@@ -1,0 +1,153 @@
+/*
+ * main.c - CardputerZero FM radio app entry point (TEA5767 over I2C1).
+ *
+ * Hardware:
+ *   - CardputerZero (RPi CM0, aarch64, 320x170 ST7789V panel)
+ *   - TEA5767 FM module on the Grove port: I2C1 SDA=G2, SCL=G3, addr 0x60
+ *
+ * Audio note:
+ *   The TEA5767 is a pure analog receiver.  Its L/R audio comes out of the
+ *   module's own headphone/speaker; this app controls tuning and shows the
+ *   status on the Zero panel.  There is no volume register on the chip.
+ */
+#include "radio.h"
+#include "ui.h"
+#include "keys.h"
+
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+static volatile int g_exit = 0;
+
+static void on_signal(int sig)
+{
+    (void)sig;
+    g_exit = 1;
+}
+
+static fm_app_t   g_app;
+static fm_keys_t  g_keys;
+static ui_panel_t g_panel;
+
+static int scan_poll(void *ctx)
+{
+    fm_app_t *app = (fm_app_t *)ctx;
+    keys_poll(&g_keys, app, 1);
+    return app->cancelled ? 1 : 0;
+}
+
+static void usage(const char *argv0)
+{
+    fprintf(stderr,
+        "Usage: %s [--fb <dev|none>] [--i2c <dev>] [--stations <file>] [--shot <ppm>]\n",
+        argv0);
+}
+
+int main(int argc, char **argv)
+{
+    const char *fbdev = NULL;
+    const char *i2cdev = NULL;
+    const char *stations = NULL;
+    const char *shot = NULL;
+    int no_scan = 0;
+
+    for (int i = 1; i < argc; i++)
+    {
+        if (strcmp(argv[i], "--fb") == 0 && i + 1 < argc)      fbdev = argv[++i];
+        else if (strcmp(argv[i], "--i2c") == 0 && i + 1 < argc) i2cdev = argv[++i];
+        else if (strcmp(argv[i], "--stations") == 0 && i + 1 < argc) stations = argv[++i];
+        else if (strcmp(argv[i], "--shot") == 0 && i + 1 < argc) shot = argv[++i];
+        else if (strcmp(argv[i], "--no-scan") == 0) no_scan = 1;
+        else if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0)
+        {
+            usage(argv[0]); return 0;
+        }
+        else
+        {
+            usage(argv[0]); return 1;
+        }
+    }
+
+    signal(SIGINT, on_signal);
+    signal(SIGTERM, on_signal);
+
+    if (stations == NULL)
+    {
+        const char *conf_dir = getenv("FM_CONF_DIR");
+        if (conf_dir == NULL) conf_dir = getenv("HOME");
+        if (conf_dir != NULL)
+        {
+            static char path[256];
+            snprintf(path, sizeof(path), "%s/.config/fmradio/RadioSta.txt",
+                     conf_dir[0] ? conf_dir : ".");
+            stations = path;
+        }
+    }
+
+    if (ui_open(&g_panel, fbdev) < 0)
+    {
+        fprintf(stderr, "fmradio: no usable framebuffer (set FM_FB=/dev/fbN)\n");
+        return 1;
+    }
+    keys_open(&g_keys, NULL);
+
+    fm_init(&g_app, stations);
+    g_app.poll = scan_poll;
+    g_app.poll_ctx = &g_app;
+
+    if (tea5767_open(&g_app.radio, i2cdev != NULL ? i2cdev : getenv("FM_I2C")) < 0)
+        fprintf(stderr, "fmradio: TEA5767 not found on I2C (control only, UI still starts)\n");
+
+    if (fm_load_saved(&g_app, 0))
+        fm_copy_saved_to_nav(&g_app);
+    else
+        g_app.mode = MODE_SCANNED;
+
+    if (g_app.mode == MODE_SAVED && g_app.count > 0)
+    {
+        g_app.freq = g_app.freq_list[0];
+        tea5767_set_frequency(&g_app.radio, g_app.freq);
+    }
+    else if (g_app.mode == MODE_SCANNED && !no_scan)
+    {
+        fm_scan(&g_app, scan_poll, &g_app);
+    }
+    else
+    {
+        tea5767_set_frequency(&g_app.radio, g_app.freq);
+    }
+
+    if (shot != NULL)
+    {
+        ui_draw(&g_panel, &g_app);
+        ui_dump_ppm(&g_panel, shot);
+        keys_close(&g_keys);
+        ui_close(&g_panel);
+        return 0;
+    }
+
+    double last_poll = 0;
+    while (!g_exit && !g_keys.exit_requested)
+    {
+        keys_poll(&g_keys, &g_app, 0);
+        fm_refresh_toast(&g_app);
+
+        double now = fm_now_ms();
+        if (now - last_poll >= 500)
+        {
+            last_poll = now;
+            tea5767_update(&g_app.radio);
+        }
+        ui_draw(&g_panel, &g_app);
+        usleep(5000);
+    }
+
+    tea5767_set_muted(&g_app.radio, 1);
+    tea5767_close(&g_app.radio);
+    keys_close(&g_keys);
+    ui_close(&g_panel);
+    return 0;
+}

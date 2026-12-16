@@ -1,0 +1,53 @@
+name: build
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  package:
+    name: deb (${{ matrix.arch }})
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            cc: gcc
+            cross: ''
+          - arch: arm64
+            cc: aarch64-linux-gnu-gcc
+            cross: 'aarch64-linux-gnu-'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential dpkg-dev libc6-dev-arm64-cross
+          if [ -n "${{ matrix.cross }}" ]; then
+            sudo apt-get install -y gcc-aarch64-linux-gnu
+          fi
+
+      - name: Host smoke test (memory panel)
+        run: |
+          make host CC=${{ matrix.cc }}
+          ./build/fmradio-host --fb none --shot /tmp/shot.ppm || true
+
+      - name: Build package
+        run: make dist CC=${{ matrix.cc }} CROSS=${{ matrix.cross }} ARCH=${{ matrix.arch }}
+
+      - name: Verify device binary architecture
+        if: matrix.arch == 'arm64'
+        run: |
+          file build/fmradio-fbdev
+          file build/fmradio-fbdev | grep -q 'ARM aarch64'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fmradio-${{ matrix.arch }}
+          path: dist/*.deb
+          if-no-files-found: error

@@ -1,0 +1,22 @@
+#!/bin/sh
+# APPLaunch wrapper for the CardputerZero FM radio (TEA5767 on I2C1).
+#
+# APPLaunch runs Terminal=false entries with execlp and no argument
+# splitting, so the config directory and I2C bus are resolved here.
+set -eu
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}/fmradio"
+mkdir -p "$CONF" 2>/dev/null || true
+if [ ! -f "$CONF/RadioSta.txt" ] && [ -f "$ROOT/share/fmradio/RadioSta.txt" ]; then
+    cp "$ROOT/share/fmradio/RadioSta.txt" "$CONF/RadioSta.txt" 2>/dev/null || true
+fi
+
+I2C_DEV=/dev/i2c-1
+if [ -f "$ROOT/share/fmradio/fmradio.conf" ]; then
+    # shellcheck disable=SC1090
+    . "$ROOT/share/fmradio/fmradio.conf"
+fi
+
+exec env FM_CONF_DIR="$CONF" FM_I2C="$I2C_DEV" \
+    "$ROOT/bin/fmradio" ${FM_ARGS:-}

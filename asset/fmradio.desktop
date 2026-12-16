@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=FM Radio
+Name[zh_CN]=FM 收音机
+Comment=TEA5767 FM stereo receiver for CardputerZero
+Comment[zh_CN]=CardputerZero TEA5767 FM 收音机
+Exec=bin/run-fmradio
+Icon=share/images/fmradio.png
+Terminal=false
+Categories=Audio;Utility;
+StartupNotify=false

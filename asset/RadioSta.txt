@@ -1,0 +1,5 @@
+# Preset stations: one "frequency,Station name" per line.
+# Lines starting with # are comments. Names are ASCII on this build.
+97.50,News Radio
+99.30,Music Radio
+103.60,Traffic Radio

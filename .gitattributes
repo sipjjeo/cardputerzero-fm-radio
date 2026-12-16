@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.sh text eol=lf
+asset/run-* text eol=lf
+asset/postinst text eol=lf
+asset/prerm text eol=lf
+*.png binary

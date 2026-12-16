@@ -1,0 +1,58 @@
+# Application Store Publish Record
+
+Keep this file in the application project root. Update it when package
+metadata, listing copy, assets, privacy choices, or submission status changes.
+
+Portal: <https://dev.cardputer.cc/#/upload>
+
+## Package
+
+- Debian package path: `dist/fmradio_1.0.0-m5stack1_arm64.deb`
+- Package: `fmradio`
+- Version: `1.0.0`
+- Architecture: `arm64`
+- Maintainer: Michael He <sipjjeo@users.noreply.github.com>
+- APPLaunch desktop path: `/usr/share/APPLaunch/applications/fmradio.desktop`
+- Executable path: `/usr/share/APPLaunch/bin/run-fmradio` → `bin/fmradio`
+
+## Source and Ownership
+
+- Public source repository: https://github.com/sipjjeo/cardputer-fm-radio-v2 (Zero port under `CardputerZero-FM-Radio/`)
+- Expected GitHub uploader/owner: `sipjjeo`
+- Hide uploader email: `true`
+
+## Listing
+
+- Application name: FM Radio / FM 收音机
+- One-line summary (maximum 80 characters): TEA5767 FM 收音机：扫描、搜台、预设收藏、静音与单声道
+- Description: see `app-builder.json` → `store.description`
+- Categories: Audio
+
+## Assets
+
+- 256 x 256 source icon: `share/images/fmradio.png`
+- Icon packaged in `.deb`: `share/images/fmradio.png`
+- Screenshot 1 (320 x 170): `store/screenshots/01-main.png`
+- Screenshot 2 (320 x 170): `store/screenshots/02-scan.png`
+- Screenshot 3 (320 x 170): `store/screenshots/03-entry.png`
+- Screenshot 4 (320 x 170): `store/screenshots/04-preset.png`
+
+## Preflight
+
+- [ ] `.deb` exists and can be parsed.
+- [ ] Control fields contain Package, Version, Architecture, and Maintainer.
+- [ ] Architecture is appropriate for the package (`arm64` for native binaries).
+- [ ] APPLaunch `.desktop`, executable, and PNG icon exist inside the package.
+- [ ] Package name ownership and update version are valid.
+- [ ] Listing copy and categories have been reviewed.
+- [ ] Four clean 320 x 170 baseline screenshots exist.
+- [ ] No credentials, tokens, or private server details are embedded.
+- [ ] The user explicitly approved external submission.
+
+## Submission Result
+
+- Status: `not submitted`
+- Submitted at: TODO
+- Portal message: TODO
+- Actions URL: TODO
+- Tracking or pull-request URL: TODO
