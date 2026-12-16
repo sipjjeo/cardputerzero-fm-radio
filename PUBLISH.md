@@ -52,9 +52,16 @@ Portal: <https://dev.cardputer.cc/#/upload>
 > Prepublish `prepublish_check.py` passed against the CI-built arm64 deb
 > (Actions run `49770226769`). Device on-panel verification is still pending.
 
+## GitHub Release
+
+- Tag: `v1.0.0` (commit `bb78ddcc44c3442c1466c1a63eaa8bb971c1c5c4`)
+- Release: https://github.com/sipjjeo/cardputerzero-fm-radio/releases/tag/v1.0.0
+- Assets: `fmradio_1.0.0-m5stack1_arm64.deb`, `cardputerzero-fm-radio-1.0.0-src.tar.gz`, `SHA256SUMS`
+- CI build: Actions run `49771149036` (arm64 ELF verified)
+
 ## Submission Result
 
-- Status: `not submitted`
+- Status: `not submitted` (Application Store portal / `czdev` pending)
 - Submitted at: TODO
 - Portal message: TODO
 - Actions URL: TODO
