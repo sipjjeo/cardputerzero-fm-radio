@@ -54,6 +54,16 @@ typedef struct {
     int menu_sel;
     int menu_top;
 
+    /* deep TEA5767 tuning */
+    int hilo_mode;       /* 0 = LOW side, 1 = HIGH side, 2 = AUTO image check */
+    int hilo_pending;    /* run the image-frequency probe after settle      */
+    int afc_pending;     /* run the IF-counter centring after settle        */
+
+    /* debounced on-screen STEREO/MONO indication (pilot leakage on this chip
+     * makes the raw STEREO bit flicker on borderline signals) */
+    int stereo_show;
+    int stereo_cnt;
+
     int  entering;
     char entry[8];
 
@@ -112,6 +122,15 @@ void   fm_seek(fm_app_t *app, int dir, fm_poll_fn poll, void *ctx);
 
 void   fm_toggle_mute(fm_app_t *app);
 void   fm_toggle_mono(fm_app_t *app);
+
+/* Post-tune TEA5767 intelligence (called from the main loop once the chip
+ * has settled): automatic high/low-side image check per AN10133 4.5 and
+ * IF-counter centring (AFC). */
+void   fm_auto_image_side(fm_app_t *app);
+void   fm_afc_align(fm_app_t *app);
+
+/* Update the debounced STEREO/MONO display state from the raw chip flag. */
+void   fm_status_update(fm_app_t *app);
 
 /* Reception profile / noise reduction (TEA5767 hardware bits) */
 const char *fm_profile_name(int profile);

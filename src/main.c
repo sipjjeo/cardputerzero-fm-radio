@@ -32,10 +32,23 @@ static fm_app_t   g_app;
 static fm_keys_t  g_keys;
 static ui_panel_t g_panel;
 
+/* Called every ~5 ms from settle()/hardware search while a scan or seek is
+ * blocking the main loop: keep keyboard polling alive (DEL = cancel, SIGTERM
+ * = quit) and repaint the scan screen so the frequency read-out moves with
+ * the tuner instead of freezing until the scan is over. */
+static double g_scan_draw_ms = 0.0;
+
 static int scan_poll(void *ctx)
 {
     fm_app_t *app = (fm_app_t *)ctx;
     keys_poll(&g_keys, app, 1);
+    if (g_exit) app->cancelled = 1;
+    double now = fm_now_ms();
+    if (now - g_scan_draw_ms >= 25.0)
+    {
+        g_scan_draw_ms = now;
+        ui_draw(&g_panel, app);
+    }
     return app->cancelled ? 1 : 0;
 }
 
@@ -99,6 +112,48 @@ static void grove_enable_i2c(void)
     usleep(100 * 1000);
     grove_led_set(files[1], 1);
     usleep(100 * 1000);
+}
+
+/* Leaving the app: cut the Grove power rail so an always-plugged TEA5767
+ * module is only powered while this app is on screen. */
+static void grove_power_off(void)
+{
+    grove_led_set("/sys/class/leds/grove_5v_out/brightness", 0);
+    usleep(20 * 1000);
+    grove_led_set("/sys/class/leds/grove_fun/brightness", 0);
+}
+
+static void app_shutdown(void)
+{
+    tea5767_set_muted(&g_app.radio, 1);
+    tea5767_close(&g_app.radio);
+    grove_power_off();
+    keys_close(&g_keys);
+    ui_close(&g_panel);
+}
+
+/* Run the deferred TEA5767 tuning steps after a retune has settled:
+ * 1) automatic image-frequency injection side selection (when IMAGE SIDE
+ *    is AUTO), 2) IF-counter centring (digital AFC). */
+static void service_tuning(double *last_poll)
+{
+    if (g_app.scan_active || g_app.cancelled)
+        return;
+    double now = fm_now_ms();
+    if (g_app.hilo_pending && now - g_app.tune_ms >= 120.0)
+    {
+        g_app.hilo_pending = 0;
+        fm_auto_image_side(&g_app);
+        g_app.tune_ms = fm_now_ms();
+        g_app.afc_pending = 1;
+        *last_poll = 0.0;
+    }
+    else if (g_app.afc_pending && now - g_app.tune_ms >= 150.0)
+    {
+        g_app.afc_pending = 0;
+        fm_afc_align(&g_app);
+        *last_poll = 0.0;
+    }
 }
 
 static void usage(const char *argv0)
@@ -194,6 +249,7 @@ int main(int argc, char **argv)
         g_app.radio.if_counter = 42;
         g_app.radio.level = 12;
         g_app.radio.stereo = 1;
+        g_app.stereo_show = 1;
         if (strcmp(demo, "scan") == 0)
         {
             g_app.scan_active = 1;
@@ -215,6 +271,7 @@ int main(int argc, char **argv)
         {
             g_app.radio.level = 5;
             g_app.radio.stereo = 0;
+            g_app.stereo_show = 0;
         }
     }
 
@@ -222,8 +279,7 @@ int main(int argc, char **argv)
     {
         ui_draw(&g_panel, &g_app);
         ui_dump_ppm(&g_panel, shot);
-        keys_close(&g_keys);
-        ui_close(&g_panel);
+        app_shutdown();
         return 0;
     }
 
@@ -233,6 +289,9 @@ int main(int argc, char **argv)
         keys_poll(&g_keys, &g_app, 0);
         fm_refresh_toast(&g_app);
 
+        /* Deferred tuning intelligence: auto image side + IF-counter AFC. */
+        service_tuning(&last_poll);
+
         /* Fast status polling right after a retune (the PLL locks in a few
          * ms), slow polling when idle.  No I2C traffic happens in ui_draw. */
         double now = fm_now_ms();
@@ -240,15 +299,13 @@ int main(int argc, char **argv)
         if (now - last_poll >= interval)
         {
             last_poll = now;
-            tea5767_update(&g_app.radio);
+            if (tea5767_update(&g_app.radio) == 0)
+                fm_status_update(&g_app);
         }
         ui_draw(&g_panel, &g_app);
         usleep(4000);
     }
 
-    tea5767_set_muted(&g_app.radio, 1);
-    tea5767_close(&g_app.radio);
-    keys_close(&g_keys);
-    ui_close(&g_panel);
+    app_shutdown();
     return 0;
 }

@@ -7,7 +7,7 @@
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
 ![Arch](https://img.shields.io/badge/arch-arm64-blue.svg)
 ![Panel](https://img.shields.io/badge/panel-320%C3%97170-teal.svg)
-![Version](https://img.shields.io/badge/version-2.0.0-red.svg)
+![Version](https://img.shields.io/badge/version-2.1.0-red.svg)
 [![build](https://github.com/sipjjeo/cardputerzero-fm-radio/actions/workflows/build.yml/badge.svg)](https://github.com/sipjjeo/cardputerzero-fm-radio/actions/workflows/build.yml)
 
 ## 🖼️ Screenshots (rendered by the app itself)
@@ -25,7 +25,10 @@
   - **HCC** (high-cut control): automatically attenuates high frequencies when reception gets bad, damping hiss — a built-in adaptive de-noise.
   - **Soft mute (SMUTE)**: mutes very weak / mistuned audio with a gentle fade, so there are no "click" pops.
 - 🎚️ **Reception profiles** — `HIFI` (local strong stations: stereo, no high cut, no soft mute), `AUTO` (signal-following SNC + HCC + SMUTE), `DX` (mono + SNC + HCC + SMUTE for distant stations), `CUSTOM` (anything you toggle by hand).
-- 🎛️ **SOUND menu (`o`)** — RECEPTION, FORCED MONO, SOFT MUTE, HIGH CUT HCC, STEREO NR SNC, DE-EMPHASIS 50/75 µs, HI-SIDE LO (image rejection choice), STANDBY, SEEK LEVEL. Saved to `fmradio.cfg`.
+- 🎛️ **SOUND menu (`o`)** — RECEPTION, FORCED MONO, SOFT MUTE, HIGH CUT HCC, STEREO NR SNC, DE-EMPHASIS 50/75 µs, IMAGE SIDE (LOW / HIGH / AUTO), STANDBY, SEEK LEVEL. Saved to `fmradio.cfg`.
+- 🎯 **TEA5767 deep tuning (v2.1.0)** — after every retune the driver selects the LO injection side that keeps the ±450 kHz image slot quietest (AN10133 auto-HILO when IMAGE SIDE = AUTO), then centres the carrier with the chip's 7-bit IF counter (fresh write + 27 ms wait + read, nominal 225 kHz ≈ 55 counts, fine PLL steps of 8.192 kHz) — digital AFC against detuning hiss; the hardware seek starts one 98.304 kHz grid step away per AN10133 and the STEREO/MONO badges are debounced so they no longer chatter on weak signals.
+- 🔌 **Grove power lifecycle** — the TEA5767 / Grove port is powered only while the app is running: it is switched on (5 V then I2C mux) on entry and both `grove_5v_out` / `grove_fun` are cleared on exit (including SIGINT/SIGTERM), so an always-plugged module is off when you are back in APPLaunch.
+- 📺 **Live scan display** — during a band scan or hardware seek the screen is repainted (capped at 40 fps) inside the blocking settle loop, so the frequency read-out and progress move with the tuner instead of freezing.
 - ⚡ **Hardware seek** — uses the TEA5767's own SM search mode (chip sweeps, stops at a station at the selected SSL level) instead of stepping 0.1 MHz from the host; up to ~10× faster than the old software sweep, with automatic wrap-around.
 - 📡 **Full-band scan** — 87.5–108.0 MHz, finds stations and rebuilds the list.
 - 📶 **Live status** — stereo indicator, 16-segment S-meter, LEV, IF counter, SNR status flags (HCC / SNC / SM / de-emphasis) shown live in the header.
@@ -74,7 +77,7 @@
 ```bash
 sudo apt install -y build-essential dpkg-dev gcc-aarch64-linux-gnu
 make dist CROSS=aarch64-linux-gnu- ARCH=arm64
-# → dist/fmradio_2.0.0-m5stack1_arm64.deb
+# → dist/fmradio_2.1.0-m5stack1_arm64.deb
 ```
 
 Host smoke test (memory panel, no framebuffer / chip required):
@@ -104,14 +107,21 @@ usr/share/APPLaunch/
 ## 🚀 Install on device
 
 ```bash
-sudo apt install ./fmradio_2.0.0-m5stack1_arm64.deb
-# or: sudo dpkg -i fmradio_2.0.0-m5stack1_arm64.deb && sudo apt -f install
+sudo apt install ./fmradio_2.1.0-m5stack1_arm64.deb
+# or: sudo dpkg -i fmradio_2.1.0-m5stack1_arm64.deb && sudo apt -f install
 ```
 
 The launcher restarts via `postinst`; the entry appears in APPLaunch.
 
 ## 📝 Changelog
 
+- **v2.1.0** — reception reliability and UX fixes:
+  - stereo/mono badge debounced (3 consistent reads to show STEREO, 4 to drop); raw chip flag still used internally;
+  - band scan / seek repaint the screen while blocking (frequency now moves during scan; DEL still cancels);
+  - TEA5767: fresh IF-counter measurement per AN10133 (write → ≥27 ms → read) and IF-counter centring (digital AFC, clamped to ±3 PLL counts ≈ ±25 kHz);
+  - TEA5767: automatic high/low LO injection side selection (image-frequency probe at ±450 kHz, AN10133 §4.5) via new IMAGE SIDE = LOW/HIGH/AUTO menu item (default AUTO);
+  - hardware search now starts one 98.304 kHz grid step from the current PLL as required by AN10133 §4.5.2;
+  - Grove port powered on when entering the app and switched off on exit (both `grove_5v_out` and `grove_fun`, also for `--shot` and SIGINT/SIGTERM paths).
 - **v2.0.0** — UI and reception overhaul:
   - flicker-free double-buffered rendering with span-diff blitting to fbdev;
   - fast status polling after retune (35 ms), no I2C reads in the draw path;

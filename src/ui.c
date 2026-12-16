@@ -316,7 +316,7 @@ static void draw_header(ui_panel_t *p, fm_app_t *app)
     const char *chip;
     uint16_t col;
     if (app->muted)            { chip = "MUTE";   col = C_RED; }
-    else if (app->radio.stereo){ chip = "STEREO"; col = C_GREEN; }
+    else if (app->stereo_show) { chip = "STEREO"; col = C_GREEN; }
     else if (app->forced_mono) { chip = "MONO";   col = C_AMBER; }
     else                       { chip = "MONO";   col = C_SLATE; }
 
@@ -424,8 +424,8 @@ static void draw_info_row(ui_panel_t *p, fm_app_t *app)
     snprintf(b, sizeof(b), "IF %03d  LEV %02d/15", app->radio.if_counter, app->radio.level);
     draw_text(p, 10, 127, 1, C_DIM, b);
 
-    const char *st = app->radio.stereo ? "STEREO" : "MONO";
-    uint16_t sc = app->radio.stereo ? C_GREEN : C_DIM;
+    const char *st = app->stereo_show ? "STEREO" : "MONO";
+    uint16_t sc = app->stereo_show ? C_GREEN : C_DIM;
     draw_text(p, p->w - 10 - text_w(st, 1), 127, 1, sc, st);
 }
 

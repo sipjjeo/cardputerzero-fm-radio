@@ -72,6 +72,14 @@ int  tea5767_signal_percent(const tea5767_t *r);
 uint16_t tea5767_mhz_to_pll(const tea5767_t *r, double mhz);
 double   tea5767_pll_to_mhz(const tea5767_t *r, uint16_t pll);
 
+/* Fresh IF-counter measurement: write the current registers, wait for the
+ * chip's 15.6 ms counting window, read the status back.  Returns 0 on
+ * success (r->if_counter holds the fresh 7-bit count). */
+int  tea5767_measure_if(tea5767_t *r, int wait_ms);
+
+/* Add delta PLL counts to the tuned frequency (fine centring). */
+int  tea5767_nudge_pll(tea5767_t *r, int delta);
+
 /* Hardware auto-search (SM bit): the chip itself sweeps the band and stops
  * on the first station whose level reaches the selected stop level.
  * up: +1 upward / -1 downward.  stop_level: 0..3 (datasheet SSL code).

@@ -58,6 +58,7 @@ void fm_init(fm_app_t *app, const char *stations_path)
     app->freq = FM_BOTTOM;
     app->profile = FM_PROFILE_AUTO;   /* signal-following NR by default */
     app->seek_ssl = 0;
+    app->hilo_mode = 2;               /* automatic image-side choice        */
 }
 
 void fm_toast(fm_app_t *app, const char *fmt, ...)
@@ -239,6 +240,8 @@ void fm_tune_to(fm_app_t *app, double f)
     app->freq = fm_round2(fm_clamp(f));
     tea5767_set_frequency(&app->radio, app->freq);
     app->tune_ms = fm_now_ms();
+    app->afc_pending = 1;
+    app->hilo_pending = (app->hilo_mode == 2) ? 1 : 0;
 }
 
 void fm_tune_by(fm_app_t *app, double step)
@@ -377,12 +380,15 @@ void fm_seek(fm_app_t *app, int dir, fm_poll_fn poll, void *ctx)
     double found_f = start;
     short found_l = 0;
 
+    fm_poll_fn p = poll ? poll : app->poll;
+    void *pc = poll ? ctx : app->poll_ctx;
+
     fm_toast(app, dir > 0 ? "SEEKING >>" : "SEEKING <<");
     tea5767_set_muted(&app->radio, 1);
 
     for (int attempt = 0; attempt < 4 && !found; attempt++)
     {
-        int res = tea5767_search(&app->radio, dir > 0, app->seek_ssl, poll, ctx);
+        int res = tea5767_search(&app->radio, dir > 0, app->seek_ssl, p, pc);
         if (res < 0) { app->cancelled = 1; break; }
         if (res == 0)
         {
@@ -465,6 +471,7 @@ void fm_toggle_mono(fm_app_t *app)
     app->profile = FM_PROFILE_CUSTOM;
     app->radio.forced_mono = !app->radio.forced_mono;
     app->forced_mono = app->radio.forced_mono;
+    if (app->forced_mono) app->stereo_show = 0;
     tea5767_apply(&app->radio);
     fm_settings_save(app);
     fm_toast(app, app->forced_mono ? "Forced mono" : "Stereo allowed");
@@ -507,8 +514,11 @@ void fm_apply_profile(fm_app_t *app)
     }
     app->forced_mono = r->forced_mono;
     app->muted = r->muted;
+    if (app->forced_mono) app->stereo_show = 0;
     tea5767_apply(r);
     app->tune_ms = fm_now_ms();
+    app->afc_pending = 1;
+    app->hilo_pending = (app->hilo_mode == 2) ? 1 : 0;
 }
 
 static void settings_path(const fm_app_t *app, char *out, size_t n)
@@ -528,10 +538,11 @@ void fm_settings_save(fm_app_t *app)
     FILE *f = fopen(p, "w");
     if (f == NULL) return;
     fprintf(f, "profile=%d\nforced_mono=%d\nsoft_mute=%d\nhcc=%d\nsnc=%d\n"
-               "de75=%d\nhigh_side=%d\nstandby=%d\nseek_level=%d\n",
+               "de75=%d\nhigh_side=%d\nstandby=%d\nseek_level=%d\nhilo_mode=%d\n",
             app->profile, app->radio.forced_mono, app->radio.soft_mute,
             app->radio.hcc, app->radio.snc, app->radio.de75,
-            app->radio.high_side, app->radio.standby, app->seek_ssl);
+            app->radio.high_side, app->radio.standby, app->seek_ssl,
+            app->hilo_mode);
     fclose(f);
 }
 
@@ -543,6 +554,7 @@ void fm_settings_load(fm_app_t *app)
     if (f == NULL) return;
     char line[64];
     int v;
+    int have_hilo = 0;
     while (fgets(line, sizeof(line), f) != NULL)
     {
         if (sscanf(line, "profile=%d", &v) == 1 && v >= 0 && v <= 3) app->profile = v;
@@ -554,8 +566,135 @@ void fm_settings_load(fm_app_t *app)
         else if (sscanf(line, "high_side=%d", &v) == 1) app->radio.high_side = v != 0;
         else if (sscanf(line, "standby=%d", &v) == 1) app->radio.standby = v != 0;
         else if (sscanf(line, "seek_level=%d", &v) == 1 && v >= 0 && v <= 3) app->seek_ssl = v;
+        else if (sscanf(line, "hilo_mode=%d", &v) == 1 && v >= 0 && v <= 2) { app->hilo_mode = v; have_hilo = 1; }
     }
     fclose(f);
+    /* older fmradio.cfg files only have high_side=: keep that manual choice */
+    if (!have_hilo) app->hilo_mode = app->radio.high_side ? 1 : 0;
+}
+
+/* ---- deep TEA5767 tuning helpers ------------------------------------- */
+
+static int probe_level(fm_app_t *app, double mhz)
+{
+    tea5767_t *r = &app->radio;
+    if (tea5767_set_frequency(r, mhz) != 0)
+        return -1;
+    usleep(32 * 1000);               /* PLL lock + level ADC settling */
+    if (tea5767_update(r) != 0)
+        return -1;
+    return (int)r->level;
+}
+
+/* AN10133 section 4.5 "High/Low side issues": a strong neighbour 450 kHz
+ * away from the wanted station sits exactly on the image frequency of one
+ * of the two LO injection sides.  Measure the RF level at f+450 kHz and
+ * f-450 kHz and keep the side whose image slot is quieter:
+ *   level(f+450) < level(f-450)  -> high side injection (HLSI = 1)
+ *   otherwise                    -> low side injection  (HLSI = 0)
+ * The measurement is done while muted, then the chip is retuned to the
+ * nominal station frequency with the chosen side. */
+void fm_auto_image_side(fm_app_t *app)
+{
+    tea5767_t *r = &app->radio;
+    if (r->fd < 0 || app->hilo_mode != 2 || app->scan_active)
+        return;
+
+    double f = app->freq;
+    int was_muted = r->muted;
+    if (!was_muted) tea5767_set_muted(r, 1);
+
+    int lvl_hi, lvl_lo;
+    if (f + 0.45 <= FM_TOP + 0.05)
+        lvl_hi = probe_level(app, f + 0.45);
+    else
+        lvl_hi = 0;                  /* image slot above 108 MHz: empty */
+    if (f - 0.45 >= FM_BOTTOM - 0.05)
+        lvl_lo = probe_level(app, f - 0.45);
+    else
+        lvl_lo = 0;                  /* image slot below 87.5 MHz: empty */
+
+    if (lvl_hi >= 0 && lvl_lo >= 0)
+    {
+        if (lvl_hi + 1 < lvl_lo)      r->high_side = 1;
+        else if (lvl_lo + 1 < lvl_hi) r->high_side = 0;
+        /* otherwise keep the current side: equal levels are not worth a flip */
+    }
+
+    /* back to the station, recomputing the PLL for the chosen side */
+    tea5767_set_frequency(r, f);
+    usleep(20 * 1000);
+    if (!was_muted)
+        tea5767_set_muted(r, 0);
+    r->tuned_frequency = f;
+}
+
+/* IF-counter centring (digital AFC).  The TEA5767's 7-bit IF counter has a
+ * resolution of 4096 Hz with the 32.768 kHz crystal; the limiter IF is
+ * 225 kHz, so a correctly centred station reads ~55 (0x37).  A frequency
+ * error of d Hz between our PLL and the station's carrier shows up directly
+ * as d/4096 counts of IF error.  Shift the PLL by whole counts (8.192 kHz
+ * each) to pull the carrier back to the centre of the IF filter: this is
+ * what removes the small-plane "detuned" hiss/distortion when the station
+ * is not exactly on a 100 kHz grid point or the crystal is a few ppm off. */
+void fm_afc_align(fm_app_t *app)
+{
+    tea5767_t *r = &app->radio;
+    if (r->fd < 0 || app->scan_active)
+        return;
+    if (tea5767_measure_if(r, 30) != 0)
+        return;
+    if (r->level < 4)
+        return;                       /* too weak for a trustworthy IF count */
+
+    int ifc = (int)r->if_counter;
+    if (ifc < 0x20 || ifc > 0x50)
+        return;                       /* no usable IF (unlocked / noise)   */
+
+    int delta = ifc - 55;             /* + = IF too high = tuned too high (high side) */
+    if (delta > 12) delta = 12;
+    if (delta < -12) delta = -12;
+    if (delta == 0)
+        return;
+
+    double step_hz = (r->use_32k ? 32768.0 : 50000.0) / 4.0;
+    double err_hz  = (double)delta * (r->use_32k ? 4096.0 : 4062.5);
+    int steps = (int)llround(err_hz / step_hz);
+    if (steps > 3) steps = 3;
+    if (steps < -3) steps = -3;
+    if (steps == 0)
+        return;
+
+    int dir = r->high_side ? -1 : 1;
+    if (tea5767_nudge_pll(r, dir * steps) != 0)
+        return;
+    r->tuned_frequency = app->freq;   /* the on-screen station stays nominal */
+    tea5767_measure_if(r, 30);        /* refresh IF/level/stereo read-out    */
+}
+
+/* Debounce the STEREO/MONO display flag: the TEA5767 pilot detector leaks
+ * (AN10133 3.6.2), so the raw STEREO bit chatters on borderline signals.
+ * Go to STEREO after 3 consistent reads, back to MONO after 4. */
+void fm_status_update(fm_app_t *app)
+{
+    int raw = app->radio.stereo ? 1 : 0;
+    if (app->radio.forced_mono)
+    {
+        app->stereo_show = 0;
+        app->stereo_cnt = 0;
+        return;
+    }
+    if (raw == app->stereo_show)
+    {
+        app->stereo_cnt = 0;
+        return;
+    }
+    app->stereo_cnt++;
+    if (app->stereo_cnt >= (raw ? 3 : 4))
+    {
+        app->stereo_show = raw;
+        app->stereo_cnt = 0;
+    }
 }
 
 /* ---- SOUND menu ------------------------------------------------------- */
@@ -599,7 +738,12 @@ void fm_menu_change(fm_app_t *app, int dir)
     case 3: mark_custom(app); r->hcc = !r->hcc; apply = 1; break;
     case 4: mark_custom(app); r->snc = !r->snc; apply = 1; break;
     case 5: mark_custom(app); r->de75 = !r->de75; apply = 1; break;
-    case 6: mark_custom(app); r->high_side = !r->high_side; retune = 1; break;
+    case 6:
+        mark_custom(app);
+        app->hilo_mode = (app->hilo_mode + (dir >= 0 ? 1 : 2)) % 3;
+        if (app->hilo_mode != 2) r->high_side = (app->hilo_mode == 1) ? 1 : 0;
+        retune = 1;
+        break;
     case 7: mark_custom(app); r->standby = !r->standby; apply = 1; break;
     case 8: app->seek_ssl = (app->seek_ssl + (dir >= 0 ? 1 : 3)) % 4; break;
     default: return;
@@ -628,7 +772,13 @@ void fm_menu_item(const fm_app_t *app, int idx,
     case 3: snprintf(label, llen, "HIGH CUT HCC"); snprintf(value, vlen, "%s", r->hcc ? "ON" : "OFF"); break;
     case 4: snprintf(label, llen, "STEREO NR SNC"); snprintf(value, vlen, "%s", r->snc ? "ON" : "OFF"); break;
     case 5: snprintf(label, llen, "DE-EMPHASIS"); snprintf(value, vlen, "%s", r->de75 ? "75us" : "50us"); break;
-    case 6: snprintf(label, llen, "HI-SIDE LO"); snprintf(value, vlen, "%s", r->high_side ? "ON" : "OFF"); break;
+    case 6:
+    {
+        static const char *const hilo_names[3] = { "LOW", "HIGH", "AUTO" };
+        snprintf(label, llen, "IMAGE SIDE");
+        snprintf(value, vlen, "%s", hilo_names[app->hilo_mode % 3]);
+        break;
+    }
     case 7: snprintf(label, llen, "STANDBY");    snprintf(value, vlen, "%s", r->standby ? "ON" : "OFF"); break;
     case 8: snprintf(label, llen, "SEEK LEVEL"); snprintf(value, vlen, "%s", seek_names[app->seek_ssl & 3]); break;
     default: break;

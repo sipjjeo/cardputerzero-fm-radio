@@ -164,6 +164,34 @@ int tea5767_update(tea5767_t *r)
     return 0;
 }
 
+/* Per AN10133 section 4.3 the 7-bit IF counter is NOT continuously updated:
+ * a fresh result needs a write to the tuner, a wait of at least 27 ms (the
+ * 15.625 ms counting window plus margin) and then a read.  This helper
+ * writes the current register image and returns the fresh status. */
+int tea5767_measure_if(tea5767_t *r, int wait_ms)
+{
+    if (r->fd < 0)
+        return -1;
+    if (write_regs(r) != 0)
+        return -1;
+    if (wait_ms < 28)
+        wait_ms = 28;
+    usleep((useconds_t)wait_ms * 1000);
+    return tea5767_update(r);
+}
+
+/* Move the PLL word by delta counts (one count = f_ref/4: 8.192 kHz with the
+ * 32.768 kHz crystal) keeping all other bits; used by the IF-counter
+ * centring (AFC) helper.  Does not change the nominal station frequency. */
+int tea5767_nudge_pll(tea5767_t *r, int delta)
+{
+    int pll = (int)r->pll + delta;
+    if (pll < 0) pll = 0;
+    if (pll > 0x3FFF) pll = 0x3FFF;
+    r->pll = (uint16_t)pll;
+    return write_regs(r);
+}
+
 int tea5767_signal_percent(const tea5767_t *r)
 {
     return (int)r->level * 100 / 15;
@@ -180,9 +208,24 @@ int tea5767_search(tea5767_t *r, int up, int stop_level,
     if (stop_level > 3) stop_level = 3;
 
     /* MUTE=1 during the sweep so the user hears no tuning noise,
-     * SM=1 starts the chip's own search, SSL selects the stop level. */
-    b[0] = (uint8_t)(0x80 | 0x40 | ((r->pll >> 8) & 0x3F));
-    b[1] = (uint8_t)(r->pll & 0xFF);
+     * SM=1 starts the chip's own search, SSL selects the stop level.
+     * AN10133 4.5.2: the start frequency has to be moved by one grid step
+     * (100 kHz; 98.304 kHz = 12 PLL counts with the 32.768 kHz crystal) so
+     * the search does not immediately stop on the station we are already
+     * listening to. */
+    int grid = r->use_32k ? 12 : 8;
+    uint16_t start = r->pll;
+    if (up)
+    {
+        start = (uint16_t)(start + grid);
+        if (start > 0x3FFF) start = 0x3FFF;
+    }
+    else
+    {
+        start = (start > grid) ? (uint16_t)(start - grid) : 0;
+    }
+    b[0] = (uint8_t)(0x80 | 0x40 | ((start >> 8) & 0x3F));
+    b[1] = (uint8_t)(start & 0xFF);
     b[2] = (uint8_t)((up ? 0x80 : 0x00) | ((stop_level & 3) << 5) |
                      (r->high_side ? 0x10 : 0x00) |
                      (r->forced_mono ? 0x08 : 0x00));
