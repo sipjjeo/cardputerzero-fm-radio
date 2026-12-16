@@ -58,6 +58,7 @@ static void grove_enable_i2c(void)
             fputs("1", f);
             fclose(f);
         }
+        usleep(30 * 1000); /* let the 5V rail / I2C mux settle (chip ACKs after ~7 ms) */
     }
 }
 

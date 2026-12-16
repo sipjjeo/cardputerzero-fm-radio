@@ -1,7 +1,7 @@
 {
   "app_name": "FM Radio",
   "package_name": "fmradio",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "TEA5767 FM stereo receiver for CardputerZero: band scan, seek, saved presets, mute and forced mono on a 320x170 panel.",
   "store": {
     "summary": "TEA5767 FM 收音机：全频段扫描、搜台、预设收藏、静音与单声道切换",

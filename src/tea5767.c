@@ -66,15 +66,19 @@ int tea5767_open(tea5767_t *r, const char *i2c_dev)
         return -1;
     }
 
-    /* Probe: a zero-byte transaction succeeds when the ACK comes back. */
+    /* Probe: a zero-byte transaction succeeds when the ACK comes back.
+     * Retry briefly: right after Grove power-up the module can need a few ms
+     * before it answers on the bus. */
     uint8_t probe = 0;
-    if (write(r->fd, &probe, 0) < 0)
+    for (int attempt = 0; attempt < 10; attempt++)
     {
-        close(r->fd);
-        r->fd = -1;
-        return -1;
+        if (write(r->fd, &probe, 0) >= 0)
+            return 0;
+        usleep(20 * 1000);
     }
-    return 0;
+    close(r->fd);
+    r->fd = -1;
+    return -1;
 }
 
 void tea5767_close(tea5767_t *r)
