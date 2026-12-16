@@ -67,7 +67,7 @@ Cross-compile for the device from an x86_64 Linux host:
 ```bash
 sudo apt install -y build-essential dpkg-dev gcc-aarch64-linux-gnu
 make dist CROSS=aarch64-linux-gnu- ARCH=arm64
-# → dist/fmradio_1.0.0-m5stack1_arm64.deb
+# → dist/fmradio_1.0.2-m5stack1_arm64.deb
 ```
 
 Host smoke test (memory panel, no framebuffer / chip required):
@@ -97,11 +97,17 @@ usr/share/APPLaunch/
 ## 🚀 Install on device
 
 ```bash
-sudo apt install ./fmradio_1.0.0-m5stack1_arm64.deb
-# or: sudo dpkg -i fmradio_1.0.0-m5stack1_arm64.deb && sudo apt -f install
+sudo apt install ./fmradio_1.0.2-m5stack1_arm64.deb
+# or: sudo dpkg -i fmradio_1.0.2-m5stack1_arm64.deb && sudo apt -f install
 ```
 
 The launcher restarts via `postinst`; the entry appears in APPLaunch.
+
+## 📝 Changelog
+
+- **v1.0.2** — Grove cold-boot fix: the TEA5767 answers on I2C1 only a few ms after the 5V rail / port mux are switched on, so the app now waits 30 ms after each GPIO write and retries the ACK probe (10 × 20 ms). Verified on CardputerZero: cold Grove state → module found automatically, 97.50 MHz with 33 % signal, full-band scan found 22 stations.
+- **v1.0.1** — The app switches the Grove port to I2C1 (`grove_fun=1`) and enables its 5V output (`grove_5v_out=1`) on start — no manual `Settings > ExtPort` toggle needed.
+- **v1.0.0** — First release: native fbdev 320×170 UI, full-band scan, seek, saved presets, mute & forced mono, arm64 `.deb` for APPLaunch.
 
 ## 🗂️ Source & license
 
