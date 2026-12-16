@@ -57,7 +57,7 @@ Portal: <https://dev.cardputer.cc/#/upload>
 
 ## GitHub Release
 
-- Tag: `v1.0.2` (commit `6886dfa5e9eb19b0b8a9b9a32db161db601e017f`)
+- Tag: `v1.0.2` (commit `d95c91d50d232d3b2b4cc86f4fbb29f4cfee68da`; code fix in `6886dfa5e9eb19b0b8a9b9a32db161db601e017f`)
 - Release: https://github.com/sipjjeo/cardputerzero-fm-radio/releases/tag/v1.0.2
 - Assets: `fmradio_1.0.2-m5stack1_arm64.deb` (sha256 `f7f9f21d13e29bbe7b01121de3a2236f1e38dd5a61677b8cd67efd8c490922b8`), `cardputerzero-fm-radio-1.0.2-src.tar.gz`, `SHA256SUMS`
 - CI build: Actions run `49812273686` (arm64 + amd64 green)
