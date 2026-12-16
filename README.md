@@ -4,6 +4,19 @@
 
 ![icon](share/images/fmradio.png)
 
+![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
+![Arch](https://img.shields.io/badge/arch-arm64-blue.svg)
+![Panel](https://img.shields.io/badge/panel-320%C3%97170-teal.svg)
+[![build](https://github.com/sipjjeo/cardputerzero-fm-radio/actions/workflows/build.yml/badge.svg)](https://github.com/sipjjeo/cardputerzero-fm-radio/actions/workflows/build.yml)
+
+## 🖼️ Screenshots
+
+| Main panel | Band scan overlay |
+|---|---|
+| ![main](store/screenshots/01-main.png) | ![scan](store/screenshots/02-scan.png) |
+| Direct frequency entry | Saved presets |
+| ![entry](store/screenshots/03-entry.png) | ![preset](store/screenshots/04-preset.png) |
+
 ## ✨ Features
 
 - 📡 **Full-band scan** — 87.5–108.0 MHz swept in 0.10 MHz steps; a station is accepted at signal level ≥ 6/15, or ≥ 4/15 with the stereo pilot. Hits within 0.26 MHz are merged, keeping the strongest one.

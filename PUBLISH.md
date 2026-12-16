@@ -39,15 +39,18 @@ Portal: <https://dev.cardputer.cc/#/upload>
 
 ## Preflight
 
-- [ ] `.deb` exists and can be parsed.
-- [ ] Control fields contain Package, Version, Architecture, and Maintainer.
-- [ ] Architecture is appropriate for the package (`arm64` for native binaries).
-- [ ] APPLaunch `.desktop`, executable, and PNG icon exist inside the package.
+- [x] `.deb` exists and can be parsed.
+- [x] Control fields contain Package, Version, Architecture, and Maintainer.
+- [x] Architecture is appropriate for the package (`arm64` for native binaries).
+- [x] APPLaunch `.desktop`, executable, and PNG icon exist inside the package.
 - [ ] Package name ownership and update version are valid.
-- [ ] Listing copy and categories have been reviewed.
-- [ ] Four clean 320 x 170 baseline screenshots exist.
-- [ ] No credentials, tokens, or private server details are embedded.
+- [x] Listing copy and categories have been reviewed.
+- [x] Four clean 320 x 170 baseline screenshots exist.
+- [x] No credentials, tokens, or private server details are embedded.
 - [ ] The user explicitly approved external submission.
+
+> Prepublish `prepublish_check.py` passed against the CI-built arm64 deb
+> (Actions run `49770226769`). Device on-panel verification is still pending.
 
 ## Submission Result
 
