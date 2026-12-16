@@ -37,6 +37,7 @@
 
 - I2C address: **0x60** (7-bit).
 - Default bus: `/dev/i2c-1` (override in `share/fmradio/fmradio.conf` or `FM_I2C`).
+- **Grove port mode**: the HY2.0-4P port boots in UART mode with its 5V rail off. The app switches it to I2C1 (`/sys/class/leds/grove_fun/brightness` = 1, G4 high) and enables 5V (`/sys/class/leds/grove_5v_out/brightness` = 1) on start; the same toggles are in APPLaunch `Settings > ExtPort`.
 
 > 🔊 **Audio note** — the TEA5767 is a pure analog receiver. It has **no volume register, no RDS decoder and no digital audio output**. The FM audio leaves the module's own headphone / speaker pads; the Zero only tunes the chip and displays status. Feeding that audio into the Zero's ES8389 ADC for on-board playback requires a hardware patch (MIC1/MIC2 or TRRS mic pin) and is **not** part of this build.
 

@@ -18,7 +18,7 @@ LDLIBS  ?= -lpthread -lm
 APP_ROOT ?= /usr/share/APPLaunch
 APP_SLUG ?= fmradio
 APP_TITLE ?= FM Radio
-APP_VER  ?= 1.0.0
+APP_VER  ?= 1.0.1
 APP_REV  ?= m5stack1
 
 SRC     := $(wildcard src/*.c)

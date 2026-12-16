@@ -39,6 +39,28 @@ static int scan_poll(void *ctx)
     return app->cancelled ? 1 : 0;
 }
 
+/* CardputerZero: the Grove (HY2.0-4P) port powers up in UART mode with its
+ * 5V rail off (Settings > ExtPort in APPLaunch toggles the same switches).
+ * Switch it to I2C1 (G4 high) and turn the 5V rail on so a TEA5767 module
+ * plugged into the Grove port answers on /dev/i2c-1.  Both sysfs files are
+ * writable by the desktop user (gpio group); missing files are ignored. */
+static void grove_enable_i2c(void)
+{
+    static const char *const files[] = {
+        "/sys/class/leds/grove_5v_out/brightness",
+        "/sys/class/leds/grove_fun/brightness",
+    };
+    for (size_t i = 0; i < sizeof(files) / sizeof(files[0]); i++)
+    {
+        FILE *f = fopen(files[i], "w");
+        if (f != NULL)
+        {
+            fputs("1", f);
+            fclose(f);
+        }
+    }
+}
+
 static void usage(const char *argv0)
 {
     fprintf(stderr,
@@ -98,6 +120,7 @@ int main(int argc, char **argv)
     g_app.poll = scan_poll;
     g_app.poll_ctx = &g_app;
 
+    grove_enable_i2c();
     if (tea5767_open(&g_app.radio, i2cdev != NULL ? i2cdev : getenv("FM_I2C")) < 0)
         fprintf(stderr, "fmradio: TEA5767 not found on I2C (control only, UI still starts)\n");
 
