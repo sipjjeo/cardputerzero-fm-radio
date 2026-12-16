@@ -17,7 +17,7 @@ LDLIBS  ?= -lpthread -lm
 
 APP_ROOT ?= /usr/share/APPLaunch
 APP_SLUG ?= fmradio
-APP_TITLE ?= "FM Radio"
+APP_TITLE ?= FM Radio
 APP_VER  ?= 1.0.0
 APP_REV  ?= m5stack1
 
@@ -68,8 +68,8 @@ deb: stage
 		"Priority: optional" \
 		"Depends: libc6 (>= 2.34)" \
 		"Installed-Size: $(shell du -sk $(STAGE) | cut -f1)" \
-		"Homepage: https://github.com/sipjjeo/cardputer-fm-radio-v2" \
-		"Description: $(APP_TITLE) - TEA5767 FM stereo receiver" \
+		"Homepage: https://github.com/sipjjeo/cardputerzero-fm-radio" \
+		"Description: FM Radio - TEA5767 FM stereo receiver" \
 		" Native framebuffer frontend for the TEA5767HN FM receiver on" \
 		" CardputerZero I2C1: scan, seek, presets, mute and forced mono." \
 		> build/deb/DEBIAN/control

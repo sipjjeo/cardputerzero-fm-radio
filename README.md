@@ -91,5 +91,5 @@ The launcher restarts via `postinst`; the entry appears in APPLaunch.
 
 ## 🗂️ Source & license
 
-- Ported from the Cardputer (ESP32-S3) [cardputer-fm-radio-v2](../cardputer-fm-radio-v2) firmware.
+- Ported from the Cardputer (ESP32-S3) [cardputer-fm-radio-v2](https://github.com/sipjjeo/cardputer-fm-radio-v2) firmware.
 - MIT licensed; the bundled 8×16 ASCII font is derived from GNU Unifont (GPL-2.0-or-later + font embedding exception).

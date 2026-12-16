@@ -17,7 +17,7 @@ Portal: <https://dev.cardputer.cc/#/upload>
 
 ## Source and Ownership
 
-- Public source repository: https://github.com/sipjjeo/cardputer-fm-radio-v2 (Zero port under `CardputerZero-FM-Radio/`)
+- Public source repository: https://github.com/sipjjeo/cardputerzero-fm-radio
 - Expected GitHub uploader/owner: `sipjjeo`
 - Hide uploader email: `true`
 
