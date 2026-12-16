@@ -39,16 +39,24 @@ Portal: <https://dev.cardputer.cc/#/upload>
 
 ## Preflight
 
-- [ ] v2.0.0 `.deb` built by CI and `prepublish_check.py` run on it (pending)
+- [x] v2.0.0 `.deb` built by CI (run `49817477177`, artifact `17009733861`) and `prepublish_check.py` passed.
 - [x] `.deb` exists and can be parsed (v1.0.2 checked).
 - [x] Control fields contain Package, Version, Architecture, and Maintainer (v1.0.2 checked).
 - [x] Architecture is appropriate for the package (`arm64` for native binaries).
 - [x] APPLaunch `.desktop`, executable, and PNG icon exist inside the package.
-- [ ] Package name ownership and update version are valid.
+- [x] Package name ownership and update version are valid (`fmradio` 2.0.0, arm64, owner `sipjjeo`).
 - [x] Listing copy and categories have been reviewed (v2.0.0 copy written).
 - [x] Four clean 320 x 170 screenshots exist (v2.0.0: real host renders).
 - [x] No credentials, tokens, or private server details are embedded.
-- [ ] The user explicitly approved external submission.
+- [ ] The user explicitly approved Application Store portal submission (GitHub Release published on request; portal / `czdev` not submitted).
+
+> v2.0.0 prepublish `prepublish_check.py` passed against CI-built arm64 deb
+> `fmradio_2.0.0-m5stack1_arm64.deb` (sha256 `6f0c6d69b787088a2954c53ad3cdd4577362cb65a8f498c3308ab57f7e475e62`,
+> Actions run `49817477177`, artifact `17009733861`). Installed on CardputerZero
+> 192.168.2.52 (`fmradio 2.0.0`), verified on device: cold Grove (both switches 0,
+> immediate launch) and warm Grove startup both detect the TEA5767 with no error;
+> TEA5767 SM hardware seek from 97.50 MHz up found 99.40 MHz in ~0.15 s; host-rendered
+> SOUND menu / weak-signal screenshots reviewed.
 
 > v1.0.2 prepublish `prepublish_check.py` passed against the CI-built arm64 deb
 > (Actions run `49812273686`, artifact `17007102948`). Installed on CardputerZero
@@ -58,7 +66,12 @@ Portal: <https://dev.cardputer.cc/#/upload>
 
 ## GitHub Release
 
-- v2.0.0: tag / Release / assets — TODO (pending CI build and on-device verification)
+  - v2.0.0: https://github.com/sipjjeo/cardputerzero-fm-radio/releases/tag/v2.0.0
+  - Tag commit `c6c1cbd854a4e169334edbcf1386e47a155ec024` (Release id `484919971`)
+  - Assets: `fmradio_2.0.0-m5stack1_arm64.deb` (sha256 `6f0c6d69b787088a2954c53ad3cdd4577362cb65a8f498c3308ab57f7e475e62`), `cardputerzero-fm-radio-2.0.0-src.tar.gz` (sha256 `35a565f5ef4958d14e6e76c70d26badd0830b132c6e458576f78d9e3c51975f0`), `SHA256SUMS`
+  - CI build: Actions run `49817477177` (arm64 + amd64 green)
+  - Installed on device `192.168.2.52` (daxiong) — `fmradio 2.0.0 arm64`)
+
 - v1.0.2: https://github.com/sipjjeo/cardputerzero-fm-radio/releases/tag/v1.0.2
   - Tag commit `d95c91d50d232d3b2b4cc86f4fbb29f4cfee68da` (code fix `6886dfa5e9eb19b0b8a9b9a32db161db601e017f`)
   - Assets: `fmradio_1.0.2-m5stack1_arm64.deb` (sha256 `f7f9f21d13e29bbe7b01121de3a2236f1e38dd5a61677b8cd67efd8c490922b8`), `cardputerzero-fm-radio-1.0.2-src.tar.gz`, `SHA256SUMS`
