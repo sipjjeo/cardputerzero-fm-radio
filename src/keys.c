@@ -121,14 +121,29 @@ static void dispatch_press(fm_keys_t *k, fm_app_t *app, unsigned short code, int
         return;
     }
 
-    switch (code)
+    if (app->menu_on)
     {
-    case KEY_LEFT:  fm_next_prev(app, -1); return;
-    case KEY_RIGHT: fm_next_prev(app, +1); return;
-    case KEY_DOWN:  fm_seek(app, -1, NULL, NULL); return;
-    case KEY_UP:    fm_seek(app, +1, NULL, NULL); return;
-    case KEY_DELETE: app->cancelled = 1; return;
-    default: break;
+        switch (code)
+        {
+        case KEY_UP:    fm_menu_move(app, -1); return;
+        case KEY_DOWN:  fm_menu_move(app, +1); return;
+        case KEY_LEFT:  fm_menu_change(app, -1); return;
+        case KEY_RIGHT: fm_menu_change(app, +1); return;
+        case KEY_DELETE: fm_menu_close(app); return;
+        default: break;
+        }
+    }
+    else
+    {
+        switch (code)
+        {
+        case KEY_LEFT:  fm_next_prev(app, -1); return;
+        case KEY_RIGHT: fm_next_prev(app, +1); return;
+        case KEY_DOWN:  fm_seek(app, -1, NULL, NULL); return;
+        case KEY_UP:    fm_seek(app, +1, NULL, NULL); return;
+        case KEY_DELETE: app->cancelled = 1; return;
+        default: break;
+        }
     }
 
     int ch = key_char_ascii(code);
@@ -160,7 +175,11 @@ static void dispatch_special(fm_keys_t *k, fm_app_t *app, unsigned short code, i
     if (code == 383) return;                            /* FN  */
     if (code == KEY_ENTER || code == KEY_SPACE)
     {
-        if (down && !app->entering)
+        if (down && app->menu_on)
+        {
+            fm_menu_change(app, +1);
+        }
+        else if (down && !app->entering)
         {
             if (app->toast_on) app->toast_on = 0;
             else fm_retune(app);
@@ -174,6 +193,7 @@ static void dispatch_special(fm_keys_t *k, fm_app_t *app, unsigned short code, i
     if (code == KEY_BACKSPACE)
     {
         if (down && app->entering) fm_entry_backspace(app);
+        else if (down && app->menu_on) fm_menu_close(app);
         return;
     }
 }
@@ -207,6 +227,8 @@ void keys_poll(fm_keys_t *k, fm_app_t *app, int poll_only)
                         k->exit_requested = 1;
                     else if (app->entering)
                         fm_entry_cancel(app);
+                    else if (app->menu_on)
+                        fm_menu_close(app);
                 }
                 continue;
             }

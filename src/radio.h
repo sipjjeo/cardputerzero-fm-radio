@@ -1,5 +1,5 @@
 /*
- * radio.h - FM radio application state, station lists and preset storage.
+ * radio.h - FM radio application state, station lists, presets, RX profiles.
  */
 #ifndef FM_RADIO_H
 #define FM_RADIO_H
@@ -15,7 +15,22 @@
 #define FM_SCAN_SETTLE_MS  110
 #define FM_TOAST_MS        1800
 
+#define FM_MENU_ITEMS      9
+#define FM_MENU_VISIBLE    8
+
 enum { MODE_SCANNED = 0, MODE_SAVED = 1 };
+
+/* Reception profiles.
+ *   HIFI  - strong local stations: stereo, no high cut, no soft mute
+ *   AUTO  - signal-following noise reduction done inside the TEA5767 itself:
+ *           SNC smoothly blends stereo towards mono as the signal falls,
+ *           HCC reduces high-frequency hiss on weak signals, SMUTE fades
+ *           audio smoothly (no clicks) on very weak / mistuned signals.
+ *           The chip interpolates these in its analogue path, so there is
+ *           no hard stereo/mono switch and no register-jumping artefacts.
+ *   DX    - mono + SNC + HCC + SMUTE for distant / noisy reception
+ *   CUSTOM - whatever the user toggled by hand in the SOUND menu          */
+enum { FM_PROFILE_HIFI = 0, FM_PROFILE_AUTO = 1, FM_PROFILE_DX = 2, FM_PROFILE_CUSTOM = 3 };
 
 /* Polled between tuning steps during scan/seek. Returns 1 to cancel. */
 typedef int (*fm_poll_fn)(void *ctx);
@@ -27,6 +42,17 @@ typedef struct {
     int mode;
     int muted;
     int forced_mono;
+
+    /* last time the PLL was retuned; main loop polls the status quickly
+     * right after a tune so the display does not lag behind the key press */
+    double tune_ms;
+
+    /* reception profile + SOUND menu state */
+    int profile;
+    int seek_ssl;        /* hardware search stop level 0..3 */
+    int menu_on;
+    int menu_sel;
+    int menu_top;
 
     int  entering;
     char entry[8];
@@ -74,6 +100,7 @@ void   fm_copy_saved_to_nav(fm_app_t *app);
 void   fm_save_current(fm_app_t *app);
 void   fm_delete_current(fm_app_t *app);
 
+void   fm_tune_to(fm_app_t *app, double f);
 void   fm_tune_by(fm_app_t *app, double step);
 void   fm_retune(fm_app_t *app);
 void   fm_next_prev(fm_app_t *app, int dir);
@@ -85,6 +112,20 @@ void   fm_seek(fm_app_t *app, int dir, fm_poll_fn poll, void *ctx);
 
 void   fm_toggle_mute(fm_app_t *app);
 void   fm_toggle_mono(fm_app_t *app);
+
+/* Reception profile / noise reduction (TEA5767 hardware bits) */
+const char *fm_profile_name(int profile);
+void   fm_apply_profile(fm_app_t *app);
+void   fm_settings_load(fm_app_t *app);
+void   fm_settings_save(fm_app_t *app);
+
+/* SOUND menu */
+void   fm_menu_open(fm_app_t *app);
+void   fm_menu_close(fm_app_t *app);
+void   fm_menu_move(fm_app_t *app, int dir);
+void   fm_menu_change(fm_app_t *app, int dir);
+void   fm_menu_item(const fm_app_t *app, int idx,
+                    char *label, int llen, char *value, int vlen);
 
 /* Manual frequency entry */
 void   fm_entry_begin(fm_app_t *app, char first);

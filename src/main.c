@@ -75,6 +75,7 @@ int main(int argc, char **argv)
     const char *i2cdev = NULL;
     const char *stations = NULL;
     const char *shot = NULL;
+    const char *demo = NULL;
     int no_scan = 0;
 
     for (int i = 1; i < argc; i++)
@@ -84,6 +85,7 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--stations") == 0 && i + 1 < argc) stations = argv[++i];
         else if (strcmp(argv[i], "--shot") == 0 && i + 1 < argc) shot = argv[++i];
         else if (strcmp(argv[i], "--no-scan") == 0) no_scan = 1;
+        else if (strcmp(argv[i], "--demo") == 0 && i + 1 < argc) demo = argv[++i];
         else if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0)
         {
             usage(argv[0]); return 0;
@@ -130,10 +132,12 @@ int main(int argc, char **argv)
     else
         g_app.mode = MODE_SCANNED;
 
+    fm_settings_load(&g_app);
+    fm_apply_profile(&g_app);
+
     if (g_app.mode == MODE_SAVED && g_app.count > 0)
     {
-        g_app.freq = g_app.freq_list[0];
-        tea5767_set_frequency(&g_app.radio, g_app.freq);
+        fm_tune_to(&g_app, g_app.freq_list[0]);
     }
     else if (g_app.mode == MODE_SCANNED && !no_scan)
     {
@@ -141,7 +145,37 @@ int main(int argc, char **argv)
     }
     else
     {
-        tea5767_set_frequency(&g_app.radio, g_app.freq);
+        fm_tune_to(&g_app, g_app.freq);
+    }
+
+    /* Screenshot fixtures (no hardware needed): main | scan | entry | menu */
+    if (demo != NULL)
+    {
+        g_app.radio.if_counter = 42;
+        g_app.radio.level = 12;
+        g_app.radio.stereo = 1;
+        if (strcmp(demo, "scan") == 0)
+        {
+            g_app.scan_active = 1;
+            g_app.scan_found = 5;
+            g_app.scan_progress = 0.62f;
+            g_app.freq = 101.30;
+        }
+        else if (strcmp(demo, "entry") == 0)
+        {
+            g_app.entering = 1;
+            strcpy(g_app.entry, "103.");
+        }
+        else if (strcmp(demo, "menu") == 0)
+        {
+            g_app.menu_on = 1;
+            g_app.menu_sel = 0;
+        }
+        else if (strcmp(demo, "weak") == 0)
+        {
+            g_app.radio.level = 5;
+            g_app.radio.stereo = 0;
+        }
     }
 
     if (shot != NULL)
@@ -159,14 +193,17 @@ int main(int argc, char **argv)
         keys_poll(&g_keys, &g_app, 0);
         fm_refresh_toast(&g_app);
 
+        /* Fast status polling right after a retune (the PLL locks in a few
+         * ms), slow polling when idle.  No I2C traffic happens in ui_draw. */
         double now = fm_now_ms();
-        if (now - last_poll >= 500)
+        double interval = (now - g_app.tune_ms < 900.0) ? 35.0 : 180.0;
+        if (now - last_poll >= interval)
         {
             last_poll = now;
             tea5767_update(&g_app.radio);
         }
         ui_draw(&g_panel, &g_app);
-        usleep(5000);
+        usleep(4000);
     }
 
     tea5767_set_muted(&g_app.radio, 1);

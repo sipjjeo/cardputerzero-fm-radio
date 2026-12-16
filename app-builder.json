@@ -1,11 +1,11 @@
 {
   "app_name": "FM Radio",
   "package_name": "fmradio",
-  "version": "1.0.2",
-  "description": "TEA5767 FM stereo receiver for CardputerZero: band scan, seek, saved presets, mute and forced mono on a 320x170 panel.",
+  "version": "2.0.0",
+  "description": "TEA5767 FM stereo receiver for CardputerZero: flicker-free 320x170 UI, hardware auto-search, signal-following noise reduction (SNC + HCC + soft mute), band scan, saved presets and full chip control menu.",
   "store": {
-    "summary": "TEA5767 FM 收音机：全频段扫描、搜台、预设收藏、静音与单声道切换",
-    "description": "FM Radio 把 TEA5767HN FM 立体声接收芯片搬到 CardputerZero 上，通过 I2C1（SDA=G2, SCL=G3）连接模块，在 320x170 面板上完成调谐与状态显示。\n\n· 全频段扫描：87.5–108.0 MHz 逐点判台，弱台立体声导频辅助识别，相邻 0.26 MHz 自动合并保留最强信号。\n· 上下搜台：自动跳到下一个/上一个可听台，弱信号二次复核。\n· 预设收藏：常用频点存入 RadioSta.txt，SAVED / SCANNED 两种列表一键切换。\n· 芯片控制：静音、强制单声道、软静音、高切、立体声噪声消除、去加重等 TEA5767 可用位全部可调。\n· 状态回读：立体声指示、4-bit 信号电平、IF 计数、频段限制标志实时显示。\n\n操作：/ , 切换列表台，[ ] 上下搜台，d 收藏，x 删除，c 切换模式，m 静音，f 强制单声道，s 扫描，. ; 微调，0-9 直接输入频率，Enter 重调谐；ESC 短按返回，长按退出。\n\n硬件说明：TEA5767 是纯模拟接收芯片，无音量寄存器、无 RDS、无数字音频输出；FM 声音从模块自身耳机/喇叭输出，Zero 负责控制与显示。",
+    "summary": "TEA5767 FM 收音机：无闪烁界面、硬件搜台、SNC/HCC/软静音跟随降噪、预设与音质菜单",
+    "description": "FM Radio 把 TEA5767HN FM 立体声接收芯片搬到 CardputerZero 上，通过 I2C1（SDA=G2, SCL=G3）连接模块，在 320x170 面板上完成调谐与状态显示。\n\n· 信号跟随式降噪（AUTO，默认）：开启芯片自带的 SNC（立体声噪声消除，弱信号时由芯片在模拟域平滑混向单声道，不硬切）、HCC（高切控制，弱信号自动压低高频嘶声）和 SMUTE（软静音，过渡平滑无咔哒声）。这三项是 TEA5767 内部随信号电平自动调节的硬件功能，主机不写寄存器、不硬切。\n· 接收档位：HIFI（强台立体声）/ AUTO（跟随降噪）/ DX（远距离弱台，强制单声道）/ CUSTOM（手动）。\n· SOUND 菜单（按键 o）：RECEPTION、FORCED MONO、SOFT MUTE、HIGH CUT HCC、STEREO NR SNC、DE-EMPHASIS 50/75us、HI-SIDE LO（镜像频点回避）、STANDBY、SEEK LEVEL，设置保存到 fmradio.cfg。\n· 硬件搜台：用 TEA5767 的 SM 搜索模式芯片自己扫频找台，代替主机逐点试调，响应更快；全频段扫描仍保留并用于重建列表。\n· 界面与性能：双缓冲 + 差量刷新（只向 fb 写变化的行段），静态区域不重绘、无闪烁；调台后 900ms 内以 35ms 间隔快速回读状态，显示与声音同步；绘制路径不再访问 I2C。\n· 界面：大号频率、频段标尺 + 电台标记、16 格 S 表、IF/LEV、HCC/SNC/SM/去加重状态灯、STEREO/MONO/MUTE 徽标。\n\n操作：/ , 切换列表台，[ ] 硬件搜台，d 收藏，x 删除，c 切换 SAVED/SCANNED，m 静音，f 强制单声道，s 扫描，. ; 微调，0-9 直接输入频率，Enter 重调谐，o 打开 SOUND 菜单（方向键选择、左右/Enter 修改、ESC 返回）；ESC 短按返回，长按退出。\n\n硬件说明：TEA5767 是纯模拟接收芯片，无音量寄存器、无 RDS、无数字音频输出，FM 声音直接从模块自身耳机/喇叭口输出，不经过 Zero 的 ES8389。因此 Zero 软件无法对声音做 DSP 重低音或均衡（声音根本不在 Zero 里）；所谓“模拟 Sony 收音效果”在这里落地为芯片真实的接收档位（AUTO/HIFI/DX）与 SNC/HCC/软静音/去加重等模拟接收特性。若要从 Zero 耳机输出并加 DSP 音效，需要硬件飞线把模块音频引入 ES8389 ADC，属于另一项改装。",
     "categories": [
       "Audio"
     ],
@@ -15,7 +15,7 @@
       "store/screenshots/01-main.png",
       "store/screenshots/02-scan.png",
       "store/screenshots/03-entry.png",
-      "store/screenshots/04-preset.png"
+      "store/screenshots/04-sound.png"
     ],
     "permissions": {
       "camera": false,
@@ -32,11 +32,11 @@
     "locales": {
       "zh-CN": {
         "title": "FM 收音机",
-        "summary": "TEA5767 FM 收音机：扫描、搜台、预设收藏、静音与单声道"
+        "summary": "TEA5767 FM 收音机：无闪烁界面、硬件搜台、SNC/HCC/软静音跟随降噪"
       },
       "en": {
         "title": "FM Radio",
-        "summary": "TEA5767 FM receiver: scan, seek, presets, mute and forced mono"
+        "summary": "TEA5767 FM receiver: flicker-free UI, HW seek, SNC/HCC/soft-mute NR"
       }
     }
   }

@@ -1,5 +1,6 @@
 /*
- * radio.c - station list, preset file and scan/seek logic for the FM app.
+ * radio.c - station list, presets, scan/seek (hardware search), RX profiles,
+ *           SOUND menu and settings persistence for the FM app.
  */
 #include "radio.h"
 
@@ -16,7 +17,6 @@ static void cpy_name(char *dst, const char *src)
     strncpy(dst, src, FM_NAME_LEN);
     dst[FM_NAME_LEN] = '\0';
 }
-
 
 static const short min_signal_level  = 6;
 static const short weak_stereo_level = 4;
@@ -56,6 +56,8 @@ void fm_init(fm_app_t *app, const char *stations_path)
     app->stations_path = stations_path;
     app->mode = MODE_SAVED;
     app->freq = FM_BOTTOM;
+    app->profile = FM_PROFILE_AUTO;   /* signal-following NR by default */
+    app->seek_ssl = 0;
 }
 
 void fm_toast(fm_app_t *app, const char *fmt, ...)
@@ -107,7 +109,6 @@ int fm_load_saved(fm_app_t *app, int show_err)
 
         app->saved_freq[app->saved_count] = v;
         cpy_name(app->saved_name[app->saved_count], name);
-        app->saved_name[app->saved_count][FM_NAME_LEN] = '\0';
         app->saved_count++;
     }
     fclose(f);
@@ -161,7 +162,6 @@ void fm_copy_saved_to_nav(fm_app_t *app)
         app->freq_list[i] = app->saved_freq[i];
         app->level_list[i] = 0;
         cpy_name(app->name_list[i], app->saved_name[i]);
-        app->name_list[i][FM_NAME_LEN] = '\0';
     }
 }
 
@@ -175,7 +175,6 @@ void fm_save_current(fm_app_t *app)
     snprintf(label, sizeof(label), "%.2f", v);
     app->saved_freq[app->saved_count] = v;
     cpy_name(app->saved_name[app->saved_count], label);
-    app->saved_name[app->saved_count][FM_NAME_LEN] = '\0';
     app->saved_count++;
 
     if (!fm_write_saved(app))
@@ -198,13 +197,11 @@ void fm_delete_current(fm_app_t *app)
     double removed_f = app->saved_freq[si];
     char removed_n[FM_NAME_LEN + 1];
     cpy_name(removed_n, app->saved_name[si]);
-    removed_n[FM_NAME_LEN] = '\0';
 
     for (int i = si; i < app->saved_count - 1; i++)
     {
         app->saved_freq[i] = app->saved_freq[i + 1];
         cpy_name(app->saved_name[i], app->saved_name[i + 1]);
-        app->saved_name[i][FM_NAME_LEN] = '\0';
     }
     app->saved_count--;
 
@@ -229,8 +226,7 @@ void fm_delete_current(fm_app_t *app)
         {
             int ni = nav_before < 0 ? 0 : nav_before;
             if (ni >= app->count) ni = app->count - 1;
-            app->freq = app->freq_list[ni];
-            tea5767_set_frequency(&app->radio, app->freq);
+            fm_tune_to(app, app->freq_list[ni]);
         }
     }
     fm_toast(app, "Deleted %.2f", v);
@@ -238,18 +234,24 @@ void fm_delete_current(fm_app_t *app)
 
 /* ---- tuning ---------------------------------------------------------- */
 
+void fm_tune_to(fm_app_t *app, double f)
+{
+    app->freq = fm_round2(fm_clamp(f));
+    tea5767_set_frequency(&app->radio, app->freq);
+    app->tune_ms = fm_now_ms();
+}
+
 void fm_tune_by(fm_app_t *app, double step)
 {
-    app->freq = fm_round2(app->freq + step);
-    if (app->freq > FM_TOP + 0.0005) app->freq = FM_BOTTOM;
-    if (app->freq < FM_BOTTOM - 0.0005) app->freq = FM_TOP;
-    tea5767_set_frequency(&app->radio, app->freq);
+    double f = fm_round2(app->freq + step);
+    if (f > FM_TOP + 0.0005) f = FM_BOTTOM;
+    if (f < FM_BOTTOM - 0.0005) f = FM_TOP;
+    fm_tune_to(app, f);
 }
 
 void fm_retune(fm_app_t *app)
 {
-    app->freq = fm_round2(fm_clamp(app->freq));
-    tea5767_set_frequency(&app->radio, app->freq);
+    fm_tune_to(app, app->freq);
 }
 
 void fm_next_prev(fm_app_t *app, int dir)
@@ -258,8 +260,7 @@ void fm_next_prev(fm_app_t *app, int dir)
     int idx = fm_find_nav(app, app->freq);
     if (idx < 0) idx = (dir > 0) ? app->count - 1 : 0;
     idx = (idx + dir + app->count) % app->count;
-    app->freq = app->freq_list[idx];
-    tea5767_set_frequency(&app->radio, app->freq);
+    fm_tune_to(app, app->freq_list[idx]);
 }
 
 static void settle(fm_app_t *app, fm_poll_fn poll, void *ctx)
@@ -290,8 +291,7 @@ void fm_scan(fm_app_t *app, fm_poll_fn poll, void *ctx)
     double f = FM_BOTTOM;
     while (f <= FM_TOP + 0.0005 && n < FM_MAX_STATIONS)
     {
-        app->freq = fm_round2(f);
-        tea5767_set_frequency(&app->radio, app->freq);
+        fm_tune_to(app, f);
         settle(app, poll, ctx);
         if (app->cancelled) break;
 
@@ -336,14 +336,12 @@ void fm_scan(fm_app_t *app, fm_poll_fn poll, void *ctx)
         fm_toast(app, "Scan stopped");
     else if (app->count > 0)
     {
-        app->freq = app->freq_list[0];
-        tea5767_set_frequency(&app->radio, app->freq);
+        fm_tune_to(app, app->freq_list[0]);
         fm_toast(app, "Found %d stations", app->count);
     }
     else
     {
-        app->freq = FM_BOTTOM;
-        tea5767_set_frequency(&app->radio, app->freq);
+        fm_tune_to(app, FM_BOTTOM);
         fm_toast(app, "No stations found");
     }
 }
@@ -359,7 +357,6 @@ static void add_scanned(fm_app_t *app, double f, short lvl)
         app->freq_list[i] = app->freq_list[i - 1];
         app->level_list[i] = app->level_list[i - 1];
         cpy_name(app->name_list[i], app->name_list[i - 1]);
-        app->name_list[i][FM_NAME_LEN] = '\0';
     }
     app->freq_list[pos] = fm_round2(f);
     app->level_list[pos] = lvl;
@@ -367,59 +364,64 @@ static void add_scanned(fm_app_t *app, double f, short lvl)
     app->count++;
 }
 
+/* Hardware search: the TEA5767 sweeps the band itself (SM bit) instead of
+ * the host stepping 0.1 MHz with a 110 ms settle per step.  Typically a few
+ * hundred ms per station and no host timing jitter. */
 void fm_seek(fm_app_t *app, int dir, fm_poll_fn poll, void *ctx)
 {
     if (app->scan_active) return;
-    double f = app->freq;
-    int found = 0;
-    double found_f = f;
+    if (app->radio.fd < 0) { fm_toast(app, "No tuner"); return; }
+
+    double start = app->freq;
+    int found = 0, wrapped = 0;
+    double found_f = start;
     short found_l = 0;
 
-    tea5767_set_muted(&app->radio, 1);
     fm_toast(app, dir > 0 ? "SEEKING >>" : "SEEKING <<");
+    tea5767_set_muted(&app->radio, 1);
 
-    int max_steps = (int)round((FM_TOP - FM_BOTTOM) / FM_STEP) + 1;
-    for (int step = 0; step < max_steps; step++)
+    for (int attempt = 0; attempt < 4 && !found; attempt++)
     {
-        f = fm_round2(f + dir * FM_STEP);
-        if (f > FM_TOP + 0.0005 || f < FM_BOTTOM - 0.0005) break;
-        app->freq = f;
-        tea5767_set_frequency(&app->radio, f);
-        settle(app, poll, ctx);
-        if (app->cancelled) break;
-
-        tea5767_update(&app->radio);
-        if (is_candidate(app->radio.level, app->radio.stereo))
+        int res = tea5767_search(&app->radio, dir > 0, app->seek_ssl, poll, ctx);
+        if (res < 0) { app->cancelled = 1; break; }
+        if (res == 0)
         {
-            usleep(25000);
-            {
-                fm_poll_fn p = poll ? poll : app->poll;
-                void *c = poll ? ctx : app->poll_ctx;
-                if (p != NULL && p(c)) { app->cancelled = 1; break; }
-            }
-            tea5767_update(&app->radio);
-            if (is_candidate(app->radio.level, app->radio.stereo))
-            {
-                found = 1;
-                found_f = f;
-                found_l = app->radio.level;
-                break;
-            }
+            /* Band limit: wrap around once and keep going */
+            if (wrapped) break;
+            wrapped = 1;
+            fm_tune_to(app, dir > 0 ? FM_BOTTOM : FM_TOP);
+            usleep(15 * 1000);
+            continue;
         }
+        double f = fm_round2(app->radio.tuned_frequency);
+        if (f < FM_BOTTOM - 0.05 || f > FM_TOP + 0.05)
+        {
+            if (wrapped) break;
+            wrapped = 1;
+            fm_tune_to(app, dir > 0 ? FM_BOTTOM : FM_TOP);
+            usleep(15 * 1000);
+            continue;
+        }
+        if (f < FM_BOTTOM) f = FM_BOTTOM;
+        if (f > FM_TOP) f = FM_TOP;
+        found = 1;
+        found_f = f;
+        found_l = (short)app->radio.level;
     }
 
     tea5767_set_muted(&app->radio, app->muted);
     if (found)
     {
-        app->freq = found_f;
-        tea5767_set_frequency(&app->radio, app->freq);
+        fm_tune_to(app, found_f);
         if (app->mode == MODE_SCANNED) add_scanned(app, found_f, found_l);
         fm_toast(app, "Found %.2f", found_f);
     }
-    else if (app->cancelled)
-        fm_toast(app, "Seek stopped");
     else
-        fm_toast(app, "No station found");
+    {
+        fm_tune_to(app, start);
+        fm_toast(app, app->cancelled ? "Seek stopped" : "No station found");
+    }
+    app->cancelled = 0;
 }
 
 void fm_cycle_mode(fm_app_t *app, fm_poll_fn poll, void *ctx)
@@ -430,11 +432,7 @@ void fm_cycle_mode(fm_app_t *app, fm_poll_fn poll, void *ctx)
         if (fm_load_saved(app, 1))
         {
             fm_copy_saved_to_nav(app);
-            if (app->count > 0)
-            {
-                app->freq = app->freq_list[0];
-                tea5767_set_frequency(&app->radio, app->freq);
-            }
+            if (app->count > 0) fm_tune_to(app, app->freq_list[0]);
         }
         else app->count = 0;
     }
@@ -450,26 +448,191 @@ void fm_rescan(fm_app_t *app, fm_poll_fn poll, void *ctx)
     if (app->mode == MODE_SCANNED) { fm_scan(app, poll, ctx); return; }
     fm_load_saved(app, 1);
     fm_copy_saved_to_nav(app);
-    if (app->count > 0)
-    {
-        app->freq = app->freq_list[0];
-        fm_retune(app);
-    }
+    if (app->count > 0) fm_tune_to(app, app->freq_list[0]);
     fm_toast(app, "Loaded %d stations", app->count);
 }
 
 void fm_toggle_mute(fm_app_t *app)
 {
     app->muted = !app->muted;
-    tea5767_set_muted(&app->radio, app->muted);
+    app->radio.muted = app->muted;
+    tea5767_apply(&app->radio);
     fm_toast(app, app->muted ? "Muted" : "Audio on");
 }
 
 void fm_toggle_mono(fm_app_t *app)
 {
-    app->forced_mono = !app->forced_mono;
-    tea5767_set_forced_mono(&app->radio, app->forced_mono);
+    app->profile = FM_PROFILE_CUSTOM;
+    app->radio.forced_mono = !app->radio.forced_mono;
+    app->forced_mono = app->radio.forced_mono;
+    tea5767_apply(&app->radio);
+    fm_settings_save(app);
     fm_toast(app, app->forced_mono ? "Forced mono" : "Stereo allowed");
+}
+
+/* ---- reception profiles ---------------------------------------------- */
+
+const char *fm_profile_name(int profile)
+{
+    switch (profile)
+    {
+    case FM_PROFILE_HIFI: return "HIFI";
+    case FM_PROFILE_AUTO: return "AUTO";
+    case FM_PROFILE_DX:   return "DX";
+    default:              return "CUSTOM";
+    }
+}
+
+/* Apply the register bits of the current profile to the TEA5767.
+ * The AUTO profile does not switch anything at run time: SNC, HCC and
+ * SMUTE are signal-following features inside the chip (analogue blending,
+ * level-dependent high cut, smooth soft mute), so the chip itself tracks
+ * the signal without host-side register writes or hard mono cuts. */
+void fm_apply_profile(fm_app_t *app)
+{
+    tea5767_t *r = &app->radio;
+    switch (app->profile)
+    {
+    case FM_PROFILE_HIFI:
+        r->forced_mono = 0; r->soft_mute = 0; r->hcc = 0; r->snc = 1;
+        break;
+    case FM_PROFILE_AUTO:
+        r->forced_mono = 0; r->soft_mute = 1; r->hcc = 1; r->snc = 1;
+        break;
+    case FM_PROFILE_DX:
+        r->forced_mono = 1; r->soft_mute = 1; r->hcc = 1; r->snc = 1;
+        break;
+    default:
+        break;  /* CUSTOM keeps the user's bits */
+    }
+    app->forced_mono = r->forced_mono;
+    app->muted = r->muted;
+    tea5767_apply(r);
+    app->tune_ms = fm_now_ms();
+}
+
+static void settings_path(const fm_app_t *app, char *out, size_t n)
+{
+    const char *sp = app->stations_path != NULL ? app->stations_path : "";
+    const char *slash = strrchr(sp, '/');
+    if (slash != NULL)
+        snprintf(out, n, "%.*s/fmradio.cfg", (int)(slash - sp), sp);
+    else
+        snprintf(out, n, "fmradio.cfg");
+}
+
+void fm_settings_save(fm_app_t *app)
+{
+    char p[300];
+    settings_path(app, p, sizeof(p));
+    FILE *f = fopen(p, "w");
+    if (f == NULL) return;
+    fprintf(f, "profile=%d\nforced_mono=%d\nsoft_mute=%d\nhcc=%d\nsnc=%d\n"
+               "de75=%d\nhigh_side=%d\nstandby=%d\nseek_level=%d\n",
+            app->profile, app->radio.forced_mono, app->radio.soft_mute,
+            app->radio.hcc, app->radio.snc, app->radio.de75,
+            app->radio.high_side, app->radio.standby, app->seek_ssl);
+    fclose(f);
+}
+
+void fm_settings_load(fm_app_t *app)
+{
+    char p[300];
+    settings_path(app, p, sizeof(p));
+    FILE *f = fopen(p, "r");
+    if (f == NULL) return;
+    char line[64];
+    int v;
+    while (fgets(line, sizeof(line), f) != NULL)
+    {
+        if (sscanf(line, "profile=%d", &v) == 1 && v >= 0 && v <= 3) app->profile = v;
+        else if (sscanf(line, "forced_mono=%d", &v) == 1) app->radio.forced_mono = v != 0;
+        else if (sscanf(line, "soft_mute=%d", &v) == 1) app->radio.soft_mute = v != 0;
+        else if (sscanf(line, "hcc=%d", &v) == 1) app->radio.hcc = v != 0;
+        else if (sscanf(line, "snc=%d", &v) == 1) app->radio.snc = v != 0;
+        else if (sscanf(line, "de75=%d", &v) == 1) app->radio.de75 = v != 0;
+        else if (sscanf(line, "high_side=%d", &v) == 1) app->radio.high_side = v != 0;
+        else if (sscanf(line, "standby=%d", &v) == 1) app->radio.standby = v != 0;
+        else if (sscanf(line, "seek_level=%d", &v) == 1 && v >= 0 && v <= 3) app->seek_ssl = v;
+    }
+    fclose(f);
+}
+
+/* ---- SOUND menu ------------------------------------------------------- */
+
+void fm_menu_open(fm_app_t *app)
+{
+    if (app->entering) return;
+    app->menu_on = 1;
+}
+
+void fm_menu_close(fm_app_t *app)
+{
+    app->menu_on = 0;
+}
+
+void fm_menu_move(fm_app_t *app, int dir)
+{
+    int n = FM_MENU_ITEMS;
+    app->menu_sel = (app->menu_sel + dir + n) % n;
+}
+
+static void mark_custom(fm_app_t *app)
+{
+    if (app->profile != FM_PROFILE_CUSTOM) app->profile = FM_PROFILE_CUSTOM;
+}
+
+void fm_menu_change(fm_app_t *app, int dir)
+{
+    tea5767_t *r = &app->radio;
+    int apply = 0, retune = 0;
+
+    switch (app->menu_sel)
+    {
+    case 0: /* RECEPTION */
+        app->profile = (app->profile + (dir >= 0 ? 1 : 3)) % 4;
+        fm_apply_profile(app);
+        fm_settings_save(app);
+        return;
+    case 1: mark_custom(app); r->forced_mono = !r->forced_mono; apply = 1; break;
+    case 2: mark_custom(app); r->soft_mute = !r->soft_mute; apply = 1; break;
+    case 3: mark_custom(app); r->hcc = !r->hcc; apply = 1; break;
+    case 4: mark_custom(app); r->snc = !r->snc; apply = 1; break;
+    case 5: mark_custom(app); r->de75 = !r->de75; apply = 1; break;
+    case 6: mark_custom(app); r->high_side = !r->high_side; retune = 1; break;
+    case 7: mark_custom(app); r->standby = !r->standby; apply = 1; break;
+    case 8: app->seek_ssl = (app->seek_ssl + (dir >= 0 ? 1 : 3)) % 4; break;
+    default: return;
+    }
+
+    if (retune) fm_tune_to(app, app->freq);
+    else if (apply) tea5767_apply(r);
+    app->forced_mono = r->forced_mono;
+    app->muted = r->muted;
+    fm_settings_save(app);
+}
+
+void fm_menu_item(const fm_app_t *app, int idx,
+                  char *label, int llen, char *value, int vlen)
+{
+    const tea5767_t *r = &app->radio;
+    static const char *const seek_names[4] = { "LOW 5", "MID 7", "HIGH 10", "MAX 13" };
+
+    label[0] = '\0';
+    value[0] = '\0';
+    switch (idx)
+    {
+    case 0: snprintf(label, llen, "RECEPTION");  snprintf(value, vlen, "%s", fm_profile_name(app->profile)); break;
+    case 1: snprintf(label, llen, "FORCED MONO"); snprintf(value, vlen, "%s", r->forced_mono ? "ON" : "OFF"); break;
+    case 2: snprintf(label, llen, "SOFT MUTE");  snprintf(value, vlen, "%s", r->soft_mute ? "ON" : "OFF"); break;
+    case 3: snprintf(label, llen, "HIGH CUT HCC"); snprintf(value, vlen, "%s", r->hcc ? "ON" : "OFF"); break;
+    case 4: snprintf(label, llen, "STEREO NR SNC"); snprintf(value, vlen, "%s", r->snc ? "ON" : "OFF"); break;
+    case 5: snprintf(label, llen, "DE-EMPHASIS"); snprintf(value, vlen, "%s", r->de75 ? "75us" : "50us"); break;
+    case 6: snprintf(label, llen, "HI-SIDE LO"); snprintf(value, vlen, "%s", r->high_side ? "ON" : "OFF"); break;
+    case 7: snprintf(label, llen, "STANDBY");    snprintf(value, vlen, "%s", r->standby ? "ON" : "OFF"); break;
+    case 8: snprintf(label, llen, "SEEK LEVEL"); snprintf(value, vlen, "%s", seek_names[app->seek_ssl & 3]); break;
+    default: break;
+    }
 }
 
 /* ---- manual entry ----------------------------------------------------- */
@@ -513,14 +676,21 @@ void fm_entry_confirm(fm_app_t *app)
     double v = fm_round2(strtod(app->entry, NULL));
     if (v < FM_BOTTOM || v > FM_TOP) { fm_toast(app, "Out of band"); return; }
     fm_entry_cancel(app);
-    app->freq = v;
-    tea5767_set_frequency(&app->radio, app->freq);
+    fm_tune_to(app, v);
 }
 
 void fm_handle_char(fm_app_t *app, char c)
 {
+    if (app->menu_on)
+    {
+        if (c == 'o' || c == 'O') fm_menu_close(app);
+        else if (c == '-' || c == '.') fm_menu_change(app, -1);
+        else if (c == '+' || c == ';' || c == '=') fm_menu_change(app, +1);
+        return;
+    }
     switch (c)
     {
+    case 'o': fm_menu_open(app); return;
     case 'c': fm_cycle_mode(app, NULL, NULL); return;
     case 'm': fm_toggle_mute(app); return;
     case 'f': fm_toggle_mono(app); return;
