@@ -7,9 +7,9 @@ Portal: <https://dev.cardputer.cc/#/upload>
 
 ## Package
 
-- Debian package path: `dist/fmradio_2.0.0-m5stack1_arm64.deb`
+- Debian package path: `dist/fmradio_2.1.0-m5stack1_arm64.deb`
 - Package: `fmradio`
-- Version: `2.0.0`
+- Version: `2.1.0`
 - Architecture: `arm64`
 - Maintainer: Michael He <sipjjeo@users.noreply.github.com>
 - APPLaunch desktop path: `/usr/share/APPLaunch/applications/fmradio.desktop`
@@ -50,6 +50,12 @@ Portal: <https://dev.cardputer.cc/#/upload>
 - [x] No credentials, tokens, or private server details are embedded.
 - [ ] The user explicitly approved Application Store portal submission (GitHub Release published on request; portal / `czdev` not submitted).
 
+> v2.1.0 prepublish `prepublish_check.py` passed against CI-built arm64 deb
+> `fmradio_2.1.0-m5stack1_arm64.deb` (sha256 `ac209b113c3372557d74975f1a822c9d4e5d0c26be0e00cfc64ba7451bc9070a`,
+> Actions run `49821330267`, artifact `17010911961`). Changes: debounced STEREO/MONO badge,
+> live scan/seek repaint, TEA5767 fresh IF-counter measurement + IF AFC, AUTO image-side
+> selection, AN10133 seek grid start, Grove power-off on exit.
+
 > v2.0.0 prepublish `prepublish_check.py` passed against CI-built arm64 deb
 > `fmradio_2.0.0-m5stack1_arm64.deb` (sha256 `6f0c6d69b787088a2954c53ad3cdd4577362cb65a8f498c3308ab57f7e475e62`,
 > Actions run `49817477177`, artifact `17009733861`). Installed on CardputerZero
@@ -65,6 +71,11 @@ Portal: <https://dev.cardputer.cc/#/upload>
 > a full-band scan lists 22 stations.
 
 ## GitHub Release
+
+  - v2.1.0: https://github.com/sipjjeo/cardputerzero-fm-radio/releases/tag/v2.1.0
+  - Tag commit `972de3ad0fe35cc20f3f939a26e9dbd28a0b7386` (Release id `484944878`)
+  - Assets: `fmradio_2.1.0-m5stack1_arm64.deb` (sha256 `ac209b113c3372557d74975f1a822c9d4e5d0c26be0e00cfc64ba7451bc9070a`), `cardputerzero-fm-radio-2.1.0-src.tar.gz` (sha256 `00bf1bb47ede64f7e5155ac67ed76f3b930a0fe4b1303ad46d159d620fb87c83`), `SHA256SUMS`
+  - CI build: Actions run `49821330267` (arm64 + amd64 green)
 
   - v2.0.0: https://github.com/sipjjeo/cardputerzero-fm-radio/releases/tag/v2.0.0
   - Tag commit `c6c1cbd854a4e169334edbcf1386e47a155ec024` (Release id `484919971`)
