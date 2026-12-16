@@ -44,28 +44,68 @@ static int scan_poll(void *ctx)
  * Switch it to I2C1 (G4 high) and turn the 5V rail on so a TEA5767 module
  * plugged into the Grove port answers on /dev/i2c-1.  Both sysfs files are
  * writable by the desktop user (gpio group); missing files are ignored. */
+static int grove_led_get(const char *path)
+{
+    FILE *f = fopen(path, "r");
+    int v = -1;
+    if (f != NULL)
+    {
+        if (fscanf(f, "%d", &v) != 1)
+            v = -1;
+        fclose(f);
+    }
+    return v;
+}
+
+static void grove_led_set(const char *path, int on)
+{
+    FILE *f = fopen(path, "w");
+    if (f != NULL)
+    {
+        fputs(on ? "1" : "0", f);
+        fclose(f);
+    }
+}
+
 static void grove_enable_i2c(void)
 {
     static const char *const files[] = {
         "/sys/class/leds/grove_5v_out/brightness",
         "/sys/class/leds/grove_fun/brightness",
     };
-    for (size_t i = 0; i < sizeof(files) / sizeof(files[0]); i++)
+    const int n = (int)(sizeof(files) / sizeof(files[0]));
+
+    /* Already powered and muxed to I2C1 (normal case when the app is launched
+     * from APPLaunch after a previous session or after Settings > ExtPort):
+     * leave the switches untouched so the module keeps its lock and the app
+     * does not pay for a needless power cycle. */
+    int all_on = 1;
+    for (int i = 0; i < n; i++)
     {
-        FILE *f = fopen(files[i], "w");
-        if (f != NULL)
-        {
-            fputs("1", f);
-            fclose(f);
-        }
-        usleep(30 * 1000); /* let the 5V rail / I2C mux settle (chip ACKs after ~7 ms) */
+        if (grove_led_get(files[i]) <= 0)
+            all_on = 0;
     }
+    if (all_on)
+        return;
+
+    /* Cold or half-powered state: switch both rails off, let the 5V rail
+     * discharge, then bring the 5V rail up first and the I2C mux second.
+     * The TEA5767 needs ~100 ms after power-up before it answers, so the
+     * probe in tea5767_open keeps retrying for about a second. */
+    for (int i = 0; i < n; i++)
+        grove_led_set(files[i], 0);
+    usleep(150 * 1000);
+    grove_led_set(files[0], 1);
+    usleep(100 * 1000);
+    grove_led_set(files[1], 1);
+    usleep(100 * 1000);
 }
 
 static void usage(const char *argv0)
 {
     fprintf(stderr,
-        "Usage: %s [--fb <dev|none>] [--i2c <dev>] [--stations <file>] [--shot <ppm>]\n",
+        "Usage: %s [--fb <dev|none>] [--i2c <dev>] [--stations <file>] [--no-scan]\n"
+        "       [--shot <ppm>] [--demo <main|scan|entry|menu|weak>]\n",
         argv0);
 }
 

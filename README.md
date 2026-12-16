@@ -119,7 +119,8 @@ The launcher restarts via `postinst`; the entry appears in APPLaunch.
   - SOUND & RECEPTION menu (`o`) with all TEA5767 bits persisted to `fmradio.cfg`;
   - `AUTO` profile: chip-side signal-following SNC + HCC + soft mute; `HIFI`/`DX`/`CUSTOM` profiles;
   - hardware auto-search via the chip's SM mode for `[` / `]` seek;
-  - store screenshots are now real 320×170 renders of the app.
+  - store screenshots are now real 320×170 renders of the app;
+  - Grove power sequencing hardened: if the port is already on (5 V + I2C1) it is left untouched (no extra delay); from off/half-on the app now powers both rails down, waits for discharge, brings 5 V up then the mux, and probes the TEA5767 for ~1.2 s.
 - **v1.0.2** — Grove cold-boot fix: the TEA5767 answers on I2C1 only a few ms after the 5V rail / port mux are switched on, so the app now waits 30 ms after each GPIO write and retries the ACK probe (10 × 20 ms). Verified on CardputerZero: cold Grove state → module found automatically, 97.50 MHz with 33 % signal, full-band scan found 22 stations.
 - **v1.0.1** — The app switches the Grove port to I2C1 (`grove_fun=1`) and enables its 5V output (`grove_5v_out=1`) on start — no manual `Settings > ExtPort` toggle needed.
 - **v1.0.0** — First release: native fbdev 320×170 UI, full-band scan, seek, saved presets, mute & forced mono, arm64 `.deb` for APPLaunch.

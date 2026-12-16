@@ -99,14 +99,14 @@ int tea5767_open(tea5767_t *r, const char *i2c_dev)
     }
 
     /* Probe: a zero-byte transaction succeeds when the ACK comes back.
-     * Retry briefly: right after Grove power-up the module can need a few ms
-     * before it answers on the bus. */
+     * Retry for ~1.2 s: after a Grove power cycle the module can take up to
+     * ~100 ms before it answers, and a marginal 5V rail needs a few tries. */
     uint8_t probe = 0;
-    for (int attempt = 0; attempt < 10; attempt++)
+    for (int attempt = 0; attempt < 40; attempt++)
     {
         if (write(r->fd, &probe, 0) >= 0)
             return 0;
-        usleep(20 * 1000);
+        usleep(30 * 1000);
     }
     close(r->fd);
     r->fd = -1;
