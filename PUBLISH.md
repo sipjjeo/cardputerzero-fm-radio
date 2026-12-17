@@ -100,3 +100,10 @@ Portal: <https://dev.cardputer.cc/#/upload>
 - Portal message: TODO
 - Actions URL: TODO
 - Tracking or pull-request URL: TODO
+
+## App Store Submission (v2.1.0, 2026-12-17)
+
+  - Store listing metadata completed in `app-builder.json` (categories Media / Radio & Comms, share_code `FMR1`, author github `sipjjeo`, source_repo).
+  - Preflight: `prepublish_check.py` passed; store metadata policy script: no errors/warnings.
+  - DemoT video (real device): https://github.com/sipjjeo/cardputerzero-fm-radio/releases/download/v2.1.0/FM-CZ-demo-v2.1.0.mp4
+  - Submission branch on fork: `sipjjeo/packages:publish/fmradio-2.1.0-1797476084`; `.deb` uploaded to fork buffer release `czdev-buffer` (sha256 ac209b113c3372557d74975f1a822c9d4e5d0c26be0e00cfc64ba7451bc9070a).
